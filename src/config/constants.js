@@ -37,3 +37,27 @@ export const INPUT_KEYS = Object.freeze({
     ACTION: ["Space", "Enter"],
     PAUSE: ["Escape", "KeyP"],
 });
+
+export const LEVELS = Object.freeze([
+    {
+        id: 1,
+        roman: "I",
+        name: "Courtyard of Ashes",
+        difficulty: "Squire",
+        description: "Prove your mettle among fallen battlements.",
+    },
+    {
+        id: 2,
+        roman: "II",
+        name: "Iron Keep",
+        difficulty: "Knight",
+        description: "Navigate the fortified halls of the vanguard.",
+    },
+    {
+        id: 3,
+        roman: "III",
+        name: "Sanctum of the Crown",
+        difficulty: "Champion",
+        description: "Face the final ordeal in the royal vault.",
+    },
+]);

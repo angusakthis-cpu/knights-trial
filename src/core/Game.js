@@ -1,4 +1,4 @@
-import { GAME_CONFIG, GAME_STATES, PALETTE } from "../config/constants.js";
+import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
 
 /**
  * Centralized game initialization and lifecycle controller.
@@ -19,6 +19,8 @@ export class Game {
         }
 
         this.state = GAME_STATES.BOOT;
+        this.selectedLevel = LEVELS[0];
+        this.onStateChange = null;
         this.isRunning = false;
         this.lastTimestamp = 0;
         this.rafId = null;
@@ -35,8 +37,40 @@ export class Game {
     init() {
         this._configureCanvas();
         this._bindEvents();
-        this.state = GAME_STATES.TITLE;
+        this._setState(GAME_STATES.TITLE);
         this.start();
+    }
+
+    /**
+     * Select a trial level by ID.
+     * @param {number} levelId
+     */
+    setLevel(levelId) {
+        const found = LEVELS.find((lvl) => lvl.id === levelId);
+        if (found) {
+            this.selectedLevel = found;
+        }
+    }
+
+    /**
+     * Transition into active gameplay.
+     */
+    startGame() {
+        this._setState(GAME_STATES.PLAYING);
+    }
+
+    /**
+     * Return to the title landing screen.
+     */
+    returnToTitle() {
+        this._setState(GAME_STATES.TITLE);
+    }
+
+    _setState(nextState) {
+        this.state = nextState;
+        if (typeof this.onStateChange === "function") {
+            this.onStateChange(nextState);
+        }
     }
 
     _configureCanvas() {
@@ -54,11 +88,11 @@ export class Game {
         this.keys.add(event.code);
 
         if (this.state === GAME_STATES.TITLE && (event.code === "Space" || event.code === "Enter")) {
-            this.state = GAME_STATES.PLAYING;
+            this.startGame();
         } else if (this.state === GAME_STATES.PLAYING && (event.code === "Escape" || event.code === "KeyP")) {
-            this.state = GAME_STATES.PAUSED;
+            this._setState(GAME_STATES.PAUSED);
         } else if (this.state === GAME_STATES.PAUSED && (event.code === "Escape" || event.code === "KeyP")) {
-            this.state = GAME_STATES.PLAYING;
+            this._setState(GAME_STATES.PLAYING);
         }
     }
 
@@ -124,7 +158,8 @@ export class Game {
         if (this.state === GAME_STATES.TITLE) {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, GAME_CONFIG.TITLE, "Press SPACE or ENTER to begin");
         } else if (this.state === GAME_STATES.PLAYING) {
-            this._renderCenteredText(ctx, WIDTH, HEIGHT, "Trial Active", "Press ESC or P to pause");
+            const levelLabel = `${this.selectedLevel.roman}. ${this.selectedLevel.name}`;
+            this._renderCenteredText(ctx, WIDTH, HEIGHT, levelLabel, "Trial Active — Press ESC or P to pause");
         } else if (this.state === GAME_STATES.PAUSED) {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, "Paused", "Press ESC or P to resume");
         }

@@ -4,11 +4,58 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>G0436 - Knight's Trial</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
     <main id="game-container" aria-label="Knight's Trial Game">
-        <canvas id="game-canvas"></canvas>
+        <div class="stage-frame">
+            <canvas id="game-canvas"></canvas>
+
+            <div id="ui-overlay" class="ui-overlay">
+                <section id="landing-screen" class="landing-screen" aria-label="Main Menu">
+                    <div class="vignette-glow" aria-hidden="true"></div>
+
+                    <header class="title-block">
+                        <p class="game-code">G0436 &bull; REALM OF ORDEALS</p>
+                        <h1 class="game-title">KNIGHT'S TRIAL</h1>
+                        <div class="title-divider" aria-hidden="true">
+                            <span></span><i>&#9876;</i><span></span>
+                        </div>
+                    </header>
+
+                    <section id="level-selection" class="level-selection" aria-label="Level Selection">
+                        <h2 class="section-label">Select Your Trial</h2>
+                        <div id="level-cards" class="level-cards" role="radiogroup" aria-label="Trial Levels"></div>
+                    </section>
+
+                    <div class="menu-actions">
+                        <button id="btn-start-game" class="btn btn-primary" type="button">
+                            <span class="btn-sheen" aria-hidden="true"></span>
+                            Start Game
+                        </button>
+                        <button id="btn-how-to-play" class="btn btn-secondary" type="button">
+                            How to Play
+                        </button>
+                    </div>
+                </section>
+
+                <section id="how-to-play-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+                    <div class="modal-card">
+                        <h2 id="modal-title" class="modal-title">How to Play</h2>
+                        <p class="modal-intro">Step into the arena, endure each trial, and claim your place among the realm's champions.</p>
+                        <ul class="controls-list">
+                            <li><strong>Move:</strong> <span>W A S D</span> or <span>Arrow Keys</span></li>
+                            <li><strong>Action / Begin:</strong> <span>Space</span> or <span>Enter</span></li>
+                            <li><strong>Pause / Resume:</strong> <span>Esc</span> or <span>P</span></li>
+                        </ul>
+                        <button id="btn-close-modal" class="btn btn-secondary" type="button">Close</button>
+                    </div>
+                </section>
+            </div>
+        </div>
     </main>
 
     <script type="module" src="src/main.js"></script>
