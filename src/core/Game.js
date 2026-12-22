@@ -5,6 +5,7 @@ import { DrawUtils } from "../engine/DrawUtils.js";
 import { Enemy, ENEMY_TYPES } from "../entities/Enemy.js";
 import { Knight } from "../entities/Knight.js";
 import { Environment } from "../world/Environment.js";
+import { Level1Puzzles } from "../world/Level1Puzzles.js";
 
 /**
  * Centralized game initialization and lifecycle controller.
@@ -38,6 +39,7 @@ export class Game {
             { x: 740, y: 352, width: 28, height: 78, type: "wall" },
         ];
         this.enemies = [];
+        this.level1Puzzles = new Level1Puzzles();
         this.elapsed = 0;
         this.isRunning = false;
         this.lastTimestamp = 0;
@@ -75,6 +77,9 @@ export class Game {
      * Transition into active gameplay.
      */
     startGame() {
+        if (this.selectedLevel.id === 1) {
+            this.level1Puzzles.reset();
+        }
         this._spawnEnemies();
         this._setState(GAME_STATES.PLAYING);
     }
@@ -134,6 +139,8 @@ export class Game {
                 this.knight.triggerDamage();
             } else if (event.code === "KeyV") {
                 this.knight.triggerVictory();
+            } else if (event.code === "KeyE" && this.selectedLevel.id === 1) {
+                this.level1Puzzles.handleInteract(this.knight);
             } else if (event.code === "KeyB") {
                 this.debugCollisions = !this.debugCollisions;
             }
@@ -196,7 +203,12 @@ export class Game {
         }
 
         if (this.state === GAME_STATES.PLAYING) {
-            this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH, this.solids);
+            let activeSolids = this.solids;
+            if (this.selectedLevel.id === 1) {
+                this.level1Puzzles.update(dt, this.knight, GAME_CONFIG.WIDTH);
+                activeSolids = [...this.solids, ...this.level1Puzzles.getActiveSolids()];
+            }
+            this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH, activeSolids);
             const attackBox = this.knight.getAttackBounds();
 
             for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -233,6 +245,9 @@ export class Game {
         this.camera.applyTransform(ctx);
         this.environment.render(ctx);
         if (this.state !== GAME_STATES.TITLE) {
+            if (this.selectedLevel.id === 1) {
+                this.level1Puzzles.render(ctx, this.knight);
+            }
             for (const solid of this.solids) {
                 DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
             }
