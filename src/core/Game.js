@@ -2,6 +2,7 @@ import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.j
 import { Camera } from "../engine/Camera.js";
 import { Collision } from "../engine/Collision.js";
 import { DrawUtils } from "../engine/DrawUtils.js";
+import { Enemy, ENEMY_TYPES } from "../entities/Enemy.js";
 import { Knight } from "../entities/Knight.js";
 import { Environment } from "../world/Environment.js";
 
@@ -36,7 +37,7 @@ export class Game {
             { x: 600, y: 315, width: 130, height: 20, type: "moving", baseX: 600, range: 60, speed: 1.4 },
             { x: 740, y: 352, width: 28, height: 78, type: "wall" },
         ];
-        this.enemy = { x: 380, y: 392, width: 26, height: 38, hp: 60, maxHp: 60, hitFlash: 0, alive: true };
+        this.enemies = [];
         this.elapsed = 0;
         this.isRunning = false;
         this.lastTimestamp = 0;
@@ -74,7 +75,19 @@ export class Game {
      * Transition into active gameplay.
      */
     startGame() {
+        this._spawnEnemies();
         this._setState(GAME_STATES.PLAYING);
+    }
+
+    _spawnEnemies() {
+        const levelId = this.selectedLevel.id;
+        this.enemies = [new Enemy(340, 430, ENEMY_TYPES.GUARD, 110)];
+        if (levelId >= 2) {
+            this.enemies.push(new Enemy(650, 430, ENEMY_TYPES.ARMORED_KNIGHT, 90));
+        }
+        if (levelId >= 3) {
+            this.enemies.push(new Enemy(820, 430, ENEMY_TYPES.DARK_WARRIOR, 120));
+        }
     }
 
     /**
@@ -182,29 +195,29 @@ export class Game {
             }
         }
 
-        if (this.enemy.hitFlash > 0) {
-            this.enemy.hitFlash = Math.max(0, this.enemy.hitFlash - dt);
-        }
-
         if (this.state === GAME_STATES.PLAYING) {
             this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH, this.solids);
+            const attackBox = this.knight.getAttackBounds();
 
-            if (this.enemy.alive) {
-                const attackBox = this.knight.getAttackBounds();
-                if (attackBox && !this.knight.hasHitThisSwing && Collision.intersects(attackBox, this.enemy)) {
+            for (let i = this.enemies.length - 1; i >= 0; i--) {
+                const enemy = this.enemies[i];
+                enemy.update(dt, this.knight, GAME_CONFIG.WIDTH);
+
+                if (enemy.isAlive && attackBox && !this.knight.hasHitThisSwing && Collision.intersects(attackBox, enemy.getBounds())) {
                     this.knight.hasHitThisSwing = true;
-                    this.enemy.hp = Math.max(0, this.enemy.hp - 20);
-                    this.enemy.hitFlash = 0.18;
-                    if (this.enemy.hp === 0) {
-                        this.enemy.alive = false;
-                        this.knight.triggerVictory();
-                    }
-                } else if (Collision.intersects(this.knight.getBounds(), this.enemy)) {
-                    this.knight.triggerDamage(15);
-                    if (this.knight.hp <= 0) {
-                        this._setState(GAME_STATES.GAME_OVER);
-                    }
+                    enemy.takeDamage(20);
                 }
+
+                if (enemy.readyForRemoval) {
+                    this.enemies.splice(i, 1);
+                }
+            }
+
+            if (this.enemies.length === 0) {
+                this.knight.triggerVictory();
+            }
+            if (this.knight.hp <= 0) {
+                this._setState(GAME_STATES.GAME_OVER);
             }
         }
     }
@@ -223,9 +236,8 @@ export class Game {
             for (const solid of this.solids) {
                 DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
             }
-            if (this.enemy.alive) {
-                const enemyColor = this.enemy.hitFlash > 0 ? "#ffffff" : PALETTE.ACCENT_CRIMSON;
-                DrawUtils.drawRect(ctx, this.enemy.x, this.enemy.y, this.enemy.width, this.enemy.height, enemyColor, "#f0f2f8", 1);
+            for (const enemy of this.enemies) {
+                enemy.render(ctx);
             }
             this.knight.render(ctx);
 
@@ -233,7 +245,9 @@ export class Game {
                 Collision.drawDebugBox(ctx, this.knight.getBounds(), "#4ade80");
                 const atk = this.knight.getAttackBounds();
                 if (atk) Collision.drawDebugBox(ctx, atk, "#38bdf8");
-                if (this.enemy.alive) Collision.drawDebugBox(ctx, this.enemy, "#f87171");
+                for (const enemy of this.enemies) {
+                    if (enemy.isAlive) Collision.drawDebugBox(ctx, enemy.getBounds(), "#f87171");
+                }
                 for (const solid of this.solids) {
                     Collision.drawDebugBox(ctx, solid, "#facc15");
                 }
