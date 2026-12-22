@@ -7,6 +7,7 @@ import { Enemy, ENEMY_TYPES } from "../entities/Enemy.js";
 import { Knight } from "../entities/Knight.js";
 import { Environment } from "../world/Environment.js";
 import { Level1Puzzles } from "../world/Level1Puzzles.js";
+import { Level2Castle } from "../world/Level2Castle.js";
 
 /**
  * Centralized game initialization and lifecycle controller.
@@ -32,6 +33,7 @@ export class Game {
         this.onStateChange = null;
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
+        this.level2Castle = new Level2Castle();
         this.knight = new Knight(GAME_CONFIG.WIDTH / 2, 430);
         this.debugCollisions = false;
 
@@ -211,7 +213,11 @@ export class Game {
      */
     update(dt) {
         this.elapsed += dt;
-        this.environment.update(dt);
+        if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
+            this.level2Castle.update(dt);
+        } else {
+            this.environment.update(dt);
+        }
 
         for (const solid of this.solids) {
             if (solid.type === "moving") {
@@ -220,7 +226,7 @@ export class Game {
         }
 
         if (this.state === GAME_STATES.PLAYING) {
-            let activeSolids = this.solids;
+            let activeSolids = this.selectedLevel.id === 2 ? this.level2Castle.getSolids() : this.solids;
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.update(dt, this.knight, GAME_CONFIG.WIDTH);
                 activeSolids = [...this.solids, ...this.level1Puzzles.getActiveSolids()];
@@ -260,7 +266,11 @@ export class Game {
 
         DrawUtils.clearCanvas(ctx, WIDTH, HEIGHT);
         this.camera.applyTransform(ctx);
-        this.environment.render(ctx);
+        if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
+            this.level2Castle.render(ctx);
+        } else {
+            this.environment.render(ctx);
+        }
         if (this.state !== GAME_STATES.TITLE) {
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.render(ctx, this.knight);
