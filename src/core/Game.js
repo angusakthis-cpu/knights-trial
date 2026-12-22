@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
+import { Environment } from "../world/Environment.js";
 
 /**
  * Centralized game initialization and lifecycle controller.
@@ -21,6 +22,7 @@ export class Game {
         this.state = GAME_STATES.BOOT;
         this.selectedLevel = LEVELS[0];
         this.onStateChange = null;
+        this.environment = new Environment();
         this.isRunning = false;
         this.lastTimestamp = 0;
         this.rafId = null;
@@ -139,8 +141,7 @@ export class Game {
      * @param {number} dt - Delta time in seconds.
      */
     update(dt) {
-        // State-specific update hooks will be dispatched here.
-        void dt;
+        this.environment.update(dt);
     }
 
     /**
@@ -150,10 +151,8 @@ export class Game {
         const { ctx } = this;
         const { WIDTH, HEIGHT } = GAME_CONFIG;
 
-        ctx.fillStyle = PALETTE.BACKGROUND;
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-        this._renderBackgroundGrid(ctx, WIDTH, HEIGHT);
+        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+        this.environment.render(ctx);
 
         if (this.state === GAME_STATES.TITLE) {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, GAME_CONFIG.TITLE, "Press SPACE or ENTER to begin");
