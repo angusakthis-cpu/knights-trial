@@ -6,6 +6,7 @@ export const KNIGHT_STATES = Object.freeze({
     WALK: "WALK",
     RUN: "RUN",
     ATTACK: "ATTACK",
+    SHIELD: "SHIELD",
     DAMAGE: "DAMAGE",
     VICTORY: "VICTORY",
 });
@@ -34,8 +35,17 @@ export class Knight {
         this.animTime = 0;
         this.stateTimer = 0;
         this.attackDuration = 0.36;
+        this.attackCooldown = 0.45;
+        this.attackCooldownTimer = 0;
+        this.hasHitThisSwing = false;
         this.damageDuration = 0.32;
         this.invulnTimer = 0;
+
+        this.maxHp = 100;
+        this.hp = this.maxHp;
+        this.isBlocking = false;
+        this.swingParticles = [];
+        this.onCombatEvent = null;
     }
 
     /**
@@ -60,16 +70,70 @@ export class Knight {
         this.stateTimer = 0;
     }
 
-    triggerAttack() {
-        if (this.state !== KNIGHT_STATES.ATTACK && this.state !== KNIGHT_STATES.DAMAGE) {
-            this.setState(KNIGHT_STATES.ATTACK);
+    /**
+     * Return the sword's active attack hitbox during a swing, or null.
+     */
+    getAttackBounds() {
+        if (this.state !== KNIGHT_STATES.ATTACK) return null;
+        const progress = this.stateTimer / this.attackDuration;
+        if (progress < 0.2 || progress > 0.85) return null;
+
+        return {
+            x: this.facing === 1 ? this.x + 6 : this.x - 44,
+            y: this.y - 54,
+            width: 38,
+            height: 32,
+        };
+    }
+
+    _emitCombatEvent(type) {
+        if (typeof this.onCombatEvent === "function") {
+            this.onCombatEvent(type);
         }
     }
 
-    triggerDamage() {
+    triggerAttack() {
+        if (
+            this.attackCooldownTimer > 0 ||
+            this.state === KNIGHT_STATES.ATTACK ||
+            this.state === KNIGHT_STATES.DAMAGE ||
+            this.state === KNIGHT_STATES.VICTORY
+        ) {
+            return false;
+        }
+        this.attackCooldownTimer = this.attackCooldown;
+        this.hasHitThisSwing = false;
+        this.isBlocking = false;
+        this.setState(KNIGHT_STATES.ATTACK);
+        this._spawnSwingParticles();
+        this._emitCombatEvent("attack");
+        return true;
+    }
+
+    _spawnSwingParticles() {
+        for (let i = 0; i < 8; i++) {
+            this.swingParticles.push({
+                x: this.x + this.facing * (18 + i * 3),
+                y: this.y - 46 + (i - 4) * 4,
+                vx: this.facing * (45 + i * 8),
+                vy: -20 + i * 6,
+                life: 0.28,
+                maxLife: 0.28,
+            });
+        }
+    }
+
+    triggerDamage(amount = 15) {
         if (this.invulnTimer > 0) return false;
+        if (this.isBlocking) {
+            this.invulnTimer = 0.4;
+            this._emitCombatEvent("block");
+            return false;
+        }
+        this.hp = Math.max(0, this.hp - amount);
         this.invulnTimer = 0.8;
         this.setState(KNIGHT_STATES.DAMAGE);
+        this._emitCombatEvent("damage");
         return true;
     }
 
@@ -88,6 +152,19 @@ export class Knight {
         this.stateTimer += dt;
         if (this.invulnTimer > 0) {
             this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+        }
+        if (this.attackCooldownTimer > 0) {
+            this.attackCooldownTimer = Math.max(0, this.attackCooldownTimer - dt);
+        }
+
+        for (let i = this.swingParticles.length - 1; i >= 0; i--) {
+            const p = this.swingParticles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+                this.swingParticles.splice(i, 1);
+            }
         }
 
         if (this.state === KNIGHT_STATES.ATTACK) {
@@ -112,10 +189,18 @@ export class Knight {
         const moveRight = keys.has("ArrowRight") || keys.has("KeyD");
         const jumpPressed = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
         const isRunning = keys.has("ShiftLeft") || keys.has("ShiftRight");
+        const blockPressed = keys.has("KeyK");
+
+        if (blockPressed && !this.isBlocking) {
+            this._emitCombatEvent("shield");
+        }
+        this.isBlocking = blockPressed;
 
         let dir = 0;
-        if (moveLeft) dir -= 1;
-        if (moveRight) dir += 1;
+        if (!this.isBlocking) {
+            if (moveLeft) dir -= 1;
+            if (moveRight) dir += 1;
+        }
 
         const maxSpeed = isRunning ? this.runSpeed : this.walkSpeed;
         const targetVx = dir * maxSpeed;
@@ -171,7 +256,9 @@ export class Knight {
             this.isGrounded = true;
         }
 
-        if (Math.abs(this.vx) > 10) {
+        if (this.isBlocking) {
+            this.setState(KNIGHT_STATES.SHIELD);
+        } else if (Math.abs(this.vx) > 10) {
             this.setState(isRunning ? KNIGHT_STATES.RUN : KNIGHT_STATES.WALK);
         } else {
             this.setState(KNIGHT_STATES.IDLE);
@@ -211,6 +298,13 @@ export class Knight {
         }
 
         ctx.restore();
+
+        // Render sword swing particles in world space
+        for (const p of this.swingParticles) {
+            const alpha = Math.max(0, p.life / p.maxLife).toFixed(2);
+            ctx.fillStyle = `rgba(124, 242, 255, ${alpha})`;
+            ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
+        }
     }
 
     _computePose() {
@@ -249,6 +343,11 @@ export class Knight {
                 pose.swordSlashArc = Math.sin(p * Math.PI);
                 break;
             }
+            case KNIGHT_STATES.SHIELD:
+                pose.shieldX = 10;
+                pose.shieldY = -38;
+                pose.swordAngle = -0.1;
+                break;
             case KNIGHT_STATES.DAMAGE:
                 pose.bodyTilt = -0.22;
                 pose.bodyY = -2;

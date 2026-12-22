@@ -36,7 +36,7 @@ export class Game {
             { x: 600, y: 315, width: 130, height: 20, type: "moving", baseX: 600, range: 60, speed: 1.4 },
             { x: 740, y: 352, width: 28, height: 78, type: "wall" },
         ];
-        this.hazard = { x: 380, y: 392, width: 26, height: 38 };
+        this.enemy = { x: 380, y: 392, width: 26, height: 38, hp: 60, maxHp: 60, hitFlash: 0, alive: true };
         this.elapsed = 0;
         this.isRunning = false;
         this.lastTimestamp = 0;
@@ -182,10 +182,29 @@ export class Game {
             }
         }
 
+        if (this.enemy.hitFlash > 0) {
+            this.enemy.hitFlash = Math.max(0, this.enemy.hitFlash - dt);
+        }
+
         if (this.state === GAME_STATES.PLAYING) {
             this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH, this.solids);
-            if (Collision.intersects(this.knight.getBounds(), this.hazard)) {
-                this.knight.triggerDamage();
+
+            if (this.enemy.alive) {
+                const attackBox = this.knight.getAttackBounds();
+                if (attackBox && !this.knight.hasHitThisSwing && Collision.intersects(attackBox, this.enemy)) {
+                    this.knight.hasHitThisSwing = true;
+                    this.enemy.hp = Math.max(0, this.enemy.hp - 20);
+                    this.enemy.hitFlash = 0.18;
+                    if (this.enemy.hp === 0) {
+                        this.enemy.alive = false;
+                        this.knight.triggerVictory();
+                    }
+                } else if (Collision.intersects(this.knight.getBounds(), this.enemy)) {
+                    this.knight.triggerDamage(15);
+                    if (this.knight.hp <= 0) {
+                        this._setState(GAME_STATES.GAME_OVER);
+                    }
+                }
             }
         }
     }
@@ -204,12 +223,17 @@ export class Game {
             for (const solid of this.solids) {
                 DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
             }
-            DrawUtils.drawRect(ctx, this.hazard.x, this.hazard.y, this.hazard.width, this.hazard.height, PALETTE.ACCENT_CRIMSON, "#f0f2f8", 1);
+            if (this.enemy.alive) {
+                const enemyColor = this.enemy.hitFlash > 0 ? "#ffffff" : PALETTE.ACCENT_CRIMSON;
+                DrawUtils.drawRect(ctx, this.enemy.x, this.enemy.y, this.enemy.width, this.enemy.height, enemyColor, "#f0f2f8", 1);
+            }
             this.knight.render(ctx);
 
             if (this.debugCollisions) {
                 Collision.drawDebugBox(ctx, this.knight.getBounds(), "#4ade80");
-                Collision.drawDebugBox(ctx, this.hazard, "#f87171");
+                const atk = this.knight.getAttackBounds();
+                if (atk) Collision.drawDebugBox(ctx, atk, "#38bdf8");
+                if (this.enemy.alive) Collision.drawDebugBox(ctx, this.enemy, "#f87171");
                 for (const solid of this.solids) {
                     Collision.drawDebugBox(ctx, solid, "#facc15");
                 }
@@ -221,9 +245,14 @@ export class Game {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, GAME_CONFIG.TITLE, "Press SPACE or ENTER to begin");
         } else if (this.state === GAME_STATES.PLAYING) {
             const levelLabel = `${this.selectedLevel.roman}. ${this.selectedLevel.name}`;
-            this._renderCenteredText(ctx, WIDTH, HEIGHT, levelLabel, "Trial Active — Press ESC or P to pause");
+            DrawUtils.drawText(ctx, `${levelLabel}  |  HP: ${this.knight.hp}/${this.knight.maxHp}`, 20, 28, {
+                color: PALETTE.ACCENT_GOLD,
+                font: "bold 16px system-ui, sans-serif",
+            });
         } else if (this.state === GAME_STATES.PAUSED) {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, "Paused", "Press ESC or P to resume");
+        } else if (this.state === GAME_STATES.GAME_OVER) {
+            this._renderCenteredText(ctx, WIDTH, HEIGHT, "Fallen in Trial", "Press SPACE or ENTER to retry");
         }
     }
 
