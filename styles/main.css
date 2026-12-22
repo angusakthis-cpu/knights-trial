@@ -191,6 +191,26 @@ body {
     box-shadow: 0 0 18px rgba(230, 193, 92, 0.22);
 }
 
+.level-card.locked {
+    opacity: 0.48;
+    cursor: not-allowed;
+    filter: grayscale(0.6);
+}
+
+.level-card.locked:hover {
+    transform: none;
+    border-color: var(--border-iron);
+    box-shadow: none;
+}
+
+.unlock-banner {
+    font-family: var(--font-display);
+    font-size: 0.95rem;
+    color: #4ade80;
+    margin-bottom: 18px;
+    letter-spacing: 0.06em;
+}
+
 .level-card-header {
     display: flex;
     justify-content: space-between;

@@ -42,6 +42,23 @@
                     </div>
                 </section>
 
+                <section id="victory-screen" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+                    <div class="modal-card victory-card">
+                        <p class="game-code">TRIAL CONQUERED</p>
+                        <h2 id="victory-title" class="modal-title">LEVEL 1 COMPLETED</h2>
+                        <ul class="controls-list">
+                            <li><strong>Total Score:</strong> <span id="victory-score">0</span></li>
+                            <li><strong>Combat Objectives:</strong> <span id="victory-combat">1 / 1</span></li>
+                            <li><strong>Puzzle Objectives:</strong> <span id="victory-puzzles">3 / 3</span></li>
+                        </ul>
+                        <p id="victory-unlock-note" class="unlock-banner">Level 2: Iron Keep Unlocked!</p>
+                        <div class="menu-actions" style="justify-content: center;">
+                            <button id="btn-continue-level2" class="btn btn-primary" type="button">Continue to Level 2</button>
+                            <button id="btn-victory-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                        </div>
+                    </div>
+                </section>
+
                 <section id="how-to-play-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
                     <div class="modal-card">
                         <h2 id="modal-title" class="modal-title">How to Play</h2>

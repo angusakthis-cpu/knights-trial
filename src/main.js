@@ -5,18 +5,22 @@ import { Game } from "./core/Game.js";
  * Render level selection cards and bind click handlers.
  * @param {Game} game
  */
-function setupLevelSelection(game) {
+function renderLevelCards(game) {
     const container = document.getElementById("level-cards");
     if (!container) return;
+    container.innerHTML = "";
 
     LEVELS.forEach((level) => {
+        const unlocked = game.progression.isLevelUnlocked(level.id);
         const card = document.createElement("button");
         card.type = "button";
         card.className = "level-card";
+        if (!unlocked) card.classList.add("locked");
         card.dataset.levelId = String(level.id);
         card.setAttribute("role", "radio");
         const isSelected = level.id === game.selectedLevel.id;
         card.setAttribute("aria-checked", String(isSelected));
+        card.disabled = !unlocked;
         if (isSelected) {
             card.classList.add("selected");
         }
@@ -24,14 +28,14 @@ function setupLevelSelection(game) {
         card.innerHTML = `
             <div class="level-card-header">
                 <span>TRIAL ${level.roman}</span>
-                <span>${level.difficulty}</span>
+                <span>${unlocked ? level.difficulty : "LOCKED"}</span>
             </div>
             <div class="level-card-title">${level.name}</div>
             <p class="level-card-desc">${level.description}</p>
         `;
 
         card.addEventListener("click", () => {
-            game.setLevel(level.id);
+            if (!game.setLevel(level.id)) return;
             container.querySelectorAll(".level-card").forEach((el) => {
                 const active = el === card;
                 el.classList.toggle("selected", active);
@@ -43,12 +47,20 @@ function setupLevelSelection(game) {
     });
 }
 
+function setupLevelSelection(game) {
+    renderLevelCards(game);
+}
+
 /**
  * Wire UI buttons and state synchronization to the Game instance.
  * @param {Game} game
  */
 function setupUI(game) {
     const landingScreen = document.getElementById("landing-screen");
+    const victoryScreen = document.getElementById("victory-screen");
+    const victoryScore = document.getElementById("victory-score");
+    const continueLevel2Btn = document.getElementById("btn-continue-level2");
+    const victoryMenuBtn = document.getElementById("btn-victory-menu");
     const startBtn = document.getElementById("btn-start-game");
     const howToPlayBtn = document.getElementById("btn-how-to-play");
     const modal = document.getElementById("how-to-play-modal");
@@ -59,8 +71,30 @@ function setupUI(game) {
     game.onStateChange = (state) => {
         if (landingScreen) {
             landingScreen.classList.toggle("hidden", state !== GAME_STATES.TITLE);
+            if (state === GAME_STATES.TITLE) {
+                renderLevelCards(game);
+            }
+        }
+        if (victoryScreen) {
+            const isVictory = state === GAME_STATES.VICTORY;
+            victoryScreen.classList.toggle("hidden", !isVictory);
+            if (isVictory && victoryScore) {
+                victoryScore.textContent = String(game.progression.score);
+            }
         }
     };
+
+    if (continueLevel2Btn) {
+        continueLevel2Btn.addEventListener("click", () => {
+            if (game.setLevel(2)) {
+                game.startGame();
+            }
+        });
+    }
+
+    if (victoryMenuBtn) {
+        victoryMenuBtn.addEventListener("click", () => game.returnToTitle());
+    }
 
     if (startBtn) {
         startBtn.addEventListener("click", () => game.startGame());

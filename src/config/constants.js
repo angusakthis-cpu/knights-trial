@@ -16,6 +16,7 @@ export const GAME_STATES = Object.freeze({
     TITLE: "TITLE",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
+    VICTORY: "VICTORY",
     GAME_OVER: "GAME_OVER",
 });
 

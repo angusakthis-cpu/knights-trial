@@ -44,7 +44,7 @@ export class Level1Puzzles {
         return count;
     }
 
-    handleInteract(knight) {
+    handleInteract(knight, combatCleared = true, onComplete = null) {
         if (this.completed) return;
         const kBox = knight.getBounds();
 
@@ -65,7 +65,9 @@ export class Level1Puzzles {
         if (this._isNear(kBox, this.seqB) && !this.seqB.activated) {
             if (this.seqA.activated) {
                 this.seqB.activated = true;
-                this.hintText = "Final Training Exit unlocked! Press E at the exit.";
+                this.hintText = combatCleared
+                    ? "Final Training Exit unlocked! Press E at the exit."
+                    : "Exit unlocked! Defeat the Training Guard before exiting.";
             } else {
                 this.hintText = "Wrong order! Activate Rune I before Rune II.";
             }
@@ -74,9 +76,16 @@ export class Level1Puzzles {
 
         // Final Exit
         if (this.seqA.activated && this.seqB.activated && this._isNear(kBox, this.exitDoor)) {
+            if (!combatCleared) {
+                this.hintText = "Defeat the Training Guard before exiting!";
+                return;
+            }
             this.completed = true;
             this.hintText = "Training Grounds Complete!";
             knight.triggerVictory();
+            if (typeof onComplete === "function") {
+                onComplete();
+            }
         }
     }
 

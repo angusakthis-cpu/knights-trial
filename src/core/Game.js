@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
+import { Progression } from "./Progression.js";
 import { Camera } from "../engine/Camera.js";
 import { Collision } from "../engine/Collision.js";
 import { DrawUtils } from "../engine/DrawUtils.js";
@@ -26,6 +27,7 @@ export class Game {
         }
 
         this.state = GAME_STATES.BOOT;
+        this.progression = new Progression();
         this.selectedLevel = LEVELS[0];
         this.onStateChange = null;
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
@@ -67,21 +69,33 @@ export class Game {
      * @param {number} levelId
      */
     setLevel(levelId) {
+        if (!this.progression.isLevelUnlocked(levelId)) return false;
         const found = LEVELS.find((lvl) => lvl.id === levelId);
         if (found) {
             this.selectedLevel = found;
+            return true;
         }
+        return false;
     }
 
     /**
      * Transition into active gameplay.
      */
     startGame() {
+        this.knight.hp = this.knight.maxHp;
+        this.knight.x = 90;
+        this.knight.setState("IDLE");
         if (this.selectedLevel.id === 1) {
             this.level1Puzzles.reset();
         }
         this._spawnEnemies();
         this._setState(GAME_STATES.PLAYING);
+    }
+
+    completeCurrentLevel() {
+        const result = this.progression.completeLevel(this.selectedLevel.id, 300);
+        this.lastCompletionResult = result;
+        this._setState(GAME_STATES.VICTORY);
     }
 
     _spawnEnemies() {
@@ -140,7 +154,10 @@ export class Game {
             } else if (event.code === "KeyV") {
                 this.knight.triggerVictory();
             } else if (event.code === "KeyE" && this.selectedLevel.id === 1) {
-                this.level1Puzzles.handleInteract(this.knight);
+                const combatCleared = this.enemies.length === 0;
+                this.level1Puzzles.handleInteract(this.knight, combatCleared, () => {
+                    this.completeCurrentLevel();
+                });
             } else if (event.code === "KeyB") {
                 this.debugCollisions = !this.debugCollisions;
             }
