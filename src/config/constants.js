@@ -1,0 +1,39 @@
+/**
+ * Reusable game configuration constants for G0436 Knight's Trial.
+ */
+
+export const GAME_CONFIG = Object.freeze({
+    TITLE: "Knight's Trial",
+    CODE: "G0436",
+    WIDTH: 960,
+    HEIGHT: 540,
+    TARGET_FPS: 60,
+    MAX_DELTA_TIME: 0.05, // Clamp dt to 50ms to prevent physics spikes
+});
+
+export const GAME_STATES = Object.freeze({
+    BOOT: "BOOT",
+    TITLE: "TITLE",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    GAME_OVER: "GAME_OVER",
+});
+
+export const PALETTE = Object.freeze({
+    BACKGROUND: "#161824",
+    GRID_LINE: "#1f2335",
+    TEXT_PRIMARY: "#f0f2f8",
+    TEXT_MUTED: "#8f96b3",
+    ACCENT_GOLD: "#e6b84c",
+    ACCENT_CRIMSON: "#d94a56",
+    ACCENT_STEEL: "#5c7cfa",
+});
+
+export const INPUT_KEYS = Object.freeze({
+    UP: ["ArrowUp", "KeyW"],
+    DOWN: ["ArrowDown", "KeyS"],
+    LEFT: ["ArrowLeft", "KeyA"],
+    RIGHT: ["ArrowRight", "KeyD"],
+    ACTION: ["Space", "Enter"],
+    PAUSE: ["Escape", "KeyP"],
+});
