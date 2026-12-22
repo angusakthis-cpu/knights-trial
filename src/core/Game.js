@@ -1,5 +1,6 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
 import { Camera } from "../engine/Camera.js";
+import { Collision } from "../engine/Collision.js";
 import { DrawUtils } from "../engine/DrawUtils.js";
 import { Knight } from "../entities/Knight.js";
 import { Environment } from "../world/Environment.js";
@@ -28,6 +29,15 @@ export class Game {
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
         this.knight = new Knight(GAME_CONFIG.WIDTH / 2, 430);
+        this.debugCollisions = false;
+
+        this.solids = [
+            { x: 240, y: 360, width: 120, height: 20, type: "platform" },
+            { x: 600, y: 315, width: 130, height: 20, type: "moving", baseX: 600, range: 60, speed: 1.4 },
+            { x: 740, y: 352, width: 28, height: 78, type: "wall" },
+        ];
+        this.hazard = { x: 380, y: 392, width: 26, height: 38 };
+        this.elapsed = 0;
         this.isRunning = false;
         this.lastTimestamp = 0;
         this.rafId = null;
@@ -111,6 +121,8 @@ export class Game {
                 this.knight.triggerDamage();
             } else if (event.code === "KeyV") {
                 this.knight.triggerVictory();
+            } else if (event.code === "KeyB") {
+                this.debugCollisions = !this.debugCollisions;
             }
         } else if (this.state === GAME_STATES.PAUSED && (event.code === "Escape" || event.code === "KeyP")) {
             this._setState(GAME_STATES.PLAYING);
@@ -161,9 +173,20 @@ export class Game {
      * @param {number} dt - Delta time in seconds.
      */
     update(dt) {
+        this.elapsed += dt;
         this.environment.update(dt);
+
+        for (const solid of this.solids) {
+            if (solid.type === "moving") {
+                solid.x = solid.baseX + Math.sin(this.elapsed * solid.speed) * solid.range;
+            }
+        }
+
         if (this.state === GAME_STATES.PLAYING) {
-            this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH);
+            this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH, this.solids);
+            if (Collision.intersects(this.knight.getBounds(), this.hazard)) {
+                this.knight.triggerDamage();
+            }
         }
     }
 
@@ -178,7 +201,19 @@ export class Game {
         this.camera.applyTransform(ctx);
         this.environment.render(ctx);
         if (this.state !== GAME_STATES.TITLE) {
+            for (const solid of this.solids) {
+                DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
+            }
+            DrawUtils.drawRect(ctx, this.hazard.x, this.hazard.y, this.hazard.width, this.hazard.height, PALETTE.ACCENT_CRIMSON, "#f0f2f8", 1);
             this.knight.render(ctx);
+
+            if (this.debugCollisions) {
+                Collision.drawDebugBox(ctx, this.knight.getBounds(), "#4ade80");
+                Collision.drawDebugBox(ctx, this.hazard, "#f87171");
+                for (const solid of this.solids) {
+                    Collision.drawDebugBox(ctx, solid, "#facc15");
+                }
+            }
         }
         this.camera.resetTransform(ctx);
 

@@ -1,4 +1,5 @@
 import { PALETTE } from "../config/constants.js";
+import { Collision } from "../engine/Collision.js";
 
 export const KNIGHT_STATES = Object.freeze({
     IDLE: "IDLE",
@@ -34,6 +35,19 @@ export class Knight {
         this.stateTimer = 0;
         this.attackDuration = 0.36;
         this.damageDuration = 0.32;
+        this.invulnTimer = 0;
+    }
+
+    /**
+     * Return the knight's axis-aligned bounding box.
+     */
+    getBounds() {
+        return {
+            x: this.x - 14,
+            y: this.y - 66,
+            width: 28,
+            height: 66,
+        };
     }
 
     /**
@@ -53,7 +67,10 @@ export class Knight {
     }
 
     triggerDamage() {
+        if (this.invulnTimer > 0) return false;
+        this.invulnTimer = 0.8;
         this.setState(KNIGHT_STATES.DAMAGE);
+        return true;
     }
 
     triggerVictory() {
@@ -66,9 +83,12 @@ export class Knight {
      * @param {Set<string>} keys
      * @param {number} worldWidth
      */
-    update(dt, keys, worldWidth) {
+    update(dt, keys, worldWidth, solids = []) {
         this.animTime += dt;
         this.stateTimer += dt;
+        if (this.invulnTimer > 0) {
+            this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+        }
 
         if (this.state === KNIGHT_STATES.ATTACK) {
             if (this.stateTimer >= this.attackDuration) {
@@ -122,14 +142,8 @@ export class Knight {
             this.isGrounded = false;
         }
 
-        if (!this.isGrounded) {
-            this.vy += this.gravity * dt;
-        }
-
+        // 1. Horizontal movement & collision resolution
         this.x += this.vx * dt;
-        this.y += this.vy * dt;
-
-        // Horizontal boundaries
         if (this.x < 40) {
             this.x = 40;
             this.vx = 0;
@@ -137,8 +151,20 @@ export class Knight {
             this.x = worldWidth - 40;
             this.vx = 0;
         }
+        for (const solid of solids) {
+            Collision.resolveHorizontal(this, solid);
+        }
 
-        // Ground detection
+        // 2. Vertical movement (gravity) & collision resolution
+        this.vy += this.gravity * dt;
+        this.y += this.vy * dt;
+        this.isGrounded = false;
+
+        for (const solid of solids) {
+            Collision.resolveVertical(this, solid);
+        }
+
+        // Ground plane detection
         if (this.y >= this.groundY) {
             this.y = this.groundY;
             this.vy = 0;
