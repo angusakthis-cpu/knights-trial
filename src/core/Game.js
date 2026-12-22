@@ -1,4 +1,6 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
+import { Camera } from "../engine/Camera.js";
+import { DrawUtils } from "../engine/DrawUtils.js";
 import { Environment } from "../world/Environment.js";
 
 /**
@@ -22,6 +24,7 @@ export class Game {
         this.state = GAME_STATES.BOOT;
         this.selectedLevel = LEVELS[0];
         this.onStateChange = null;
+        this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
         this.isRunning = false;
         this.lastTimestamp = 0;
@@ -31,6 +34,7 @@ export class Game {
         this._loop = this._loop.bind(this);
         this._handleKeyDown = this._handleKeyDown.bind(this);
         this._handleKeyUp = this._handleKeyUp.bind(this);
+        this._handleResize = this._handleResize.bind(this);
     }
 
     /**
@@ -84,6 +88,11 @@ export class Game {
     _bindEvents() {
         window.addEventListener("keydown", this._handleKeyDown);
         window.addEventListener("keyup", this._handleKeyUp);
+        window.addEventListener("resize", this._handleResize);
+    }
+
+    _handleResize() {
+        this._configureCanvas();
     }
 
     _handleKeyDown(event) {
@@ -121,6 +130,7 @@ export class Game {
         this.stop();
         window.removeEventListener("keydown", this._handleKeyDown);
         window.removeEventListener("keyup", this._handleKeyUp);
+        window.removeEventListener("resize", this._handleResize);
     }
 
     _loop(timestamp) {
@@ -151,8 +161,10 @@ export class Game {
         const { ctx } = this;
         const { WIDTH, HEIGHT } = GAME_CONFIG;
 
-        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+        DrawUtils.clearCanvas(ctx, WIDTH, HEIGHT);
+        this.camera.applyTransform(ctx);
         this.environment.render(ctx);
+        this.camera.resetTransform(ctx);
 
         if (this.state === GAME_STATES.TITLE) {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, GAME_CONFIG.TITLE, "Press SPACE or ENTER to begin");
@@ -183,15 +195,18 @@ export class Game {
     }
 
     _renderCenteredText(ctx, width, height, heading, subtitle) {
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+        DrawUtils.drawText(ctx, heading, width / 2, height / 2 - 20, {
+            color: PALETTE.ACCENT_GOLD,
+            font: "bold 42px system-ui, sans-serif",
+            align: "center",
+            baseline: "middle",
+        });
 
-        ctx.fillStyle = PALETTE.ACCENT_GOLD;
-        ctx.font = "bold 42px system-ui, sans-serif";
-        ctx.fillText(heading, width / 2, height / 2 - 20);
-
-        ctx.fillStyle = PALETTE.TEXT_MUTED;
-        ctx.font = "18px system-ui, sans-serif";
-        ctx.fillText(subtitle, width / 2, height / 2 + 28);
+        DrawUtils.drawText(ctx, subtitle, width / 2, height / 2 + 28, {
+            color: PALETTE.TEXT_MUTED,
+            font: "18px system-ui, sans-serif",
+            align: "center",
+            baseline: "middle",
+        });
     }
 }
