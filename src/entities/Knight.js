@@ -1,0 +1,277 @@
+import { PALETTE } from "../config/constants.js";
+
+export const KNIGHT_STATES = Object.freeze({
+    IDLE: "IDLE",
+    WALK: "WALK",
+    RUN: "RUN",
+    ATTACK: "ATTACK",
+    DAMAGE: "DAMAGE",
+    VICTORY: "VICTORY",
+});
+
+/**
+ * Medieval armored knight player character with procedural 2D skeletal animations.
+ */
+export class Knight {
+    constructor(x = 480, y = 430) {
+        this.x = x;
+        this.y = y;
+        this.facing = 1; // 1 = right, -1 = left
+        this.walkSpeed = 150;
+        this.runSpeed = 260;
+
+        this.state = KNIGHT_STATES.IDLE;
+        this.animTime = 0;
+        this.stateTimer = 0;
+        this.attackDuration = 0.36;
+        this.damageDuration = 0.32;
+    }
+
+    /**
+     * Smoothly transition between animation states.
+     * @param {string} nextState
+     */
+    setState(nextState) {
+        if (this.state === nextState) return;
+        this.state = nextState;
+        this.stateTimer = 0;
+    }
+
+    triggerAttack() {
+        if (this.state !== KNIGHT_STATES.ATTACK && this.state !== KNIGHT_STATES.DAMAGE) {
+            this.setState(KNIGHT_STATES.ATTACK);
+        }
+    }
+
+    triggerDamage() {
+        this.setState(KNIGHT_STATES.DAMAGE);
+    }
+
+    triggerVictory() {
+        this.setState(KNIGHT_STATES.VICTORY);
+    }
+
+    /**
+     * Update knight movement and animation timers.
+     * @param {number} dt
+     * @param {Set<string>} keys
+     * @param {number} worldWidth
+     */
+    update(dt, keys, worldWidth) {
+        this.animTime += dt;
+        this.stateTimer += dt;
+
+        if (this.state === KNIGHT_STATES.ATTACK) {
+            if (this.stateTimer >= this.attackDuration) {
+                this.setState(KNIGHT_STATES.IDLE);
+            }
+            return;
+        }
+
+        if (this.state === KNIGHT_STATES.DAMAGE) {
+            if (this.stateTimer >= this.damageDuration) {
+                this.setState(KNIGHT_STATES.IDLE);
+            }
+            return;
+        }
+
+        if (this.state === KNIGHT_STATES.VICTORY) {
+            return;
+        }
+
+        const moveLeft = keys.has("ArrowLeft") || keys.has("KeyA");
+        const moveRight = keys.has("ArrowRight") || keys.has("KeyD");
+        const isRunning = keys.has("ShiftLeft") || keys.has("ShiftRight");
+
+        let dir = 0;
+        if (moveLeft) dir -= 1;
+        if (moveRight) dir += 1;
+
+        if (dir !== 0) {
+            this.facing = dir;
+            const speed = isRunning ? this.runSpeed : this.walkSpeed;
+            this.x = Math.min(Math.max(this.x + dir * speed * dt, 40), worldWidth - 40);
+            this.setState(isRunning ? KNIGHT_STATES.RUN : KNIGHT_STATES.WALK);
+        } else {
+            this.setState(KNIGHT_STATES.IDLE);
+        }
+    }
+
+    /**
+     * Render the armored knight at its current position and animation frame.
+     * @param {CanvasRenderingContext2D} ctx
+     */
+    render(ctx) {
+        ctx.save();
+        ctx.translate(Math.round(this.x), Math.round(this.y));
+        ctx.scale(this.facing, 1);
+
+        const pose = this._computePose();
+
+        // Ground shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 22, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(0, pose.bodyY);
+        ctx.rotate(pose.bodyTilt);
+
+        this._renderCape(ctx, pose);
+        this._renderLegs(ctx, pose);
+        this._renderTorsoAndArmor(ctx);
+        this._renderHelmet(ctx);
+        this._renderSword(ctx, pose);
+        this._renderShield(ctx, pose);
+
+        if (this.state === KNIGHT_STATES.DAMAGE) {
+            ctx.fillStyle = "rgba(217, 74, 86, 0.35)";
+            ctx.fillRect(-20, -68, 40, 68);
+        }
+
+        ctx.restore();
+    }
+
+    _computePose() {
+        const t = this.animTime;
+        const pose = {
+            bodyY: 0,
+            bodyTilt: 0,
+            legSwing: 0,
+            capeWave: Math.sin(t * 3) * 3,
+            swordAngle: -0.25,
+            swordSlashArc: 0,
+            shieldX: -12,
+            shieldY: -36,
+        };
+
+        switch (this.state) {
+            case KNIGHT_STATES.IDLE:
+                pose.bodyY = Math.sin(t * 2.5) * 1.5;
+                break;
+            case KNIGHT_STATES.WALK:
+                pose.bodyY = Math.abs(Math.sin(t * 7)) * -3;
+                pose.legSwing = Math.sin(t * 7) * 7;
+                pose.swordAngle = -0.25 + Math.sin(t * 7) * 0.12;
+                break;
+            case KNIGHT_STATES.RUN:
+                pose.bodyY = Math.abs(Math.sin(t * 12)) * -5;
+                pose.bodyTilt = 0.14;
+                pose.legSwing = Math.sin(t * 12) * 11;
+                pose.capeWave = -8 + Math.sin(t * 12) * 4;
+                pose.swordAngle = -0.6;
+                break;
+            case KNIGHT_STATES.ATTACK: {
+                const p = Math.min(this.stateTimer / this.attackDuration, 1);
+                pose.bodyTilt = 0.12 * Math.sin(p * Math.PI);
+                pose.swordAngle = -1.6 + p * 2.6;
+                pose.swordSlashArc = Math.sin(p * Math.PI);
+                break;
+            }
+            case KNIGHT_STATES.DAMAGE:
+                pose.bodyTilt = -0.22;
+                pose.bodyY = -2;
+                pose.shieldX = -6;
+                break;
+            case KNIGHT_STATES.VICTORY:
+                pose.bodyY = Math.sin(t * 4) * 2 - 2;
+                pose.swordAngle = -1.45;
+                break;
+        }
+
+        return pose;
+    }
+
+    _renderCape(ctx, pose) {
+        ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
+        ctx.beginPath();
+        ctx.moveTo(-8, -46);
+        ctx.lineTo(-22 + pose.capeWave, -10);
+        ctx.lineTo(-6, -12);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    _renderLegs(ctx, pose) {
+        ctx.fillStyle = "#4c5470";
+        // Back leg
+        ctx.fillRect(-7 - pose.legSwing * 0.6, -20, 7, 20);
+        // Front leg
+        ctx.fillRect(1 + pose.legSwing * 0.6, -20, 7, 20);
+    }
+
+    _renderTorsoAndArmor(ctx) {
+        // Steel breastplate
+        ctx.fillStyle = "#6c7596";
+        ctx.fillRect(-11, -46, 22, 26);
+
+        // Gold trim & belt
+        ctx.fillStyle = PALETTE.ACCENT_GOLD;
+        ctx.fillRect(-11, -24, 22, 4);
+
+        // Pauldron
+        ctx.fillStyle = "#8a94b8";
+        ctx.fillRect(-13, -48, 12, 9);
+    }
+
+    _renderHelmet(ctx) {
+        // Plume
+        ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
+        ctx.fillRect(-6, -72, 10, 6);
+
+        // Greathelm
+        ctx.fillStyle = "#8a94b8";
+        ctx.fillRect(-9, -66, 18, 20);
+
+        // Glowing visor slit
+        ctx.fillStyle = "#7cf2ff";
+        ctx.fillRect(0, -59, 8, 3);
+    }
+
+    _renderSword(ctx, pose) {
+        ctx.save();
+        ctx.translate(8, -36);
+        ctx.rotate(pose.swordAngle);
+
+        // Hilt
+        ctx.fillStyle = PALETTE.ACCENT_GOLD;
+        ctx.fillRect(-2, -6, 4, 10);
+        ctx.fillRect(-5, -6, 10, 3);
+
+        // Blade
+        ctx.fillStyle = "#dce3f5";
+        ctx.fillRect(-2, -34, 4, 28);
+
+        // Arcane slash trail
+        if (pose.swordSlashArc > 0.1) {
+            ctx.strokeStyle = `rgba(124, 242, 255, ${(pose.swordSlashArc * 0.75).toFixed(2)})`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, 34, -Math.PI * 0.7, -Math.PI * 0.1);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    _renderShield(ctx, pose) {
+        ctx.save();
+        ctx.translate(pose.shieldX, pose.shieldY);
+
+        // Kite shield body
+        ctx.fillStyle = "#343b54";
+        ctx.strokeStyle = PALETTE.ACCENT_GOLD;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-8, -10);
+        ctx.lineTo(8, -10);
+        ctx.lineTo(8, 4);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(-8, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+    }
+}

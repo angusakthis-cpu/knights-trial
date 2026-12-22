@@ -1,6 +1,7 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
 import { Camera } from "../engine/Camera.js";
 import { DrawUtils } from "../engine/DrawUtils.js";
+import { Knight } from "../entities/Knight.js";
 import { Environment } from "../world/Environment.js";
 
 /**
@@ -26,6 +27,7 @@ export class Game {
         this.onStateChange = null;
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
+        this.knight = new Knight(GAME_CONFIG.WIDTH / 2, 430);
         this.isRunning = false;
         this.lastTimestamp = 0;
         this.rafId = null;
@@ -100,8 +102,16 @@ export class Game {
 
         if (this.state === GAME_STATES.TITLE && (event.code === "Space" || event.code === "Enter")) {
             this.startGame();
-        } else if (this.state === GAME_STATES.PLAYING && (event.code === "Escape" || event.code === "KeyP")) {
-            this._setState(GAME_STATES.PAUSED);
+        } else if (this.state === GAME_STATES.PLAYING) {
+            if (event.code === "Escape" || event.code === "KeyP") {
+                this._setState(GAME_STATES.PAUSED);
+            } else if (event.code === "Space" || event.code === "Enter") {
+                this.knight.triggerAttack();
+            } else if (event.code === "KeyH") {
+                this.knight.triggerDamage();
+            } else if (event.code === "KeyV") {
+                this.knight.triggerVictory();
+            }
         } else if (this.state === GAME_STATES.PAUSED && (event.code === "Escape" || event.code === "KeyP")) {
             this._setState(GAME_STATES.PLAYING);
         }
@@ -152,6 +162,9 @@ export class Game {
      */
     update(dt) {
         this.environment.update(dt);
+        if (this.state === GAME_STATES.PLAYING) {
+            this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH);
+        }
     }
 
     /**
@@ -164,6 +177,9 @@ export class Game {
         DrawUtils.clearCanvas(ctx, WIDTH, HEIGHT);
         this.camera.applyTransform(ctx);
         this.environment.render(ctx);
+        if (this.state !== GAME_STATES.TITLE) {
+            this.knight.render(ctx);
+        }
         this.camera.resetTransform(ctx);
 
         if (this.state === GAME_STATES.TITLE) {
