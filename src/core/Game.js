@@ -86,9 +86,19 @@ export class Game {
     startGame() {
         this.knight.hp = this.knight.maxHp;
         this.knight.x = 90;
+        this.knight.y = this.knight.groundY;
+        this.knight.vx = 0;
+        this.knight.vy = 0;
+        this.knight.isGrounded = true;
+        this.knight.isBlocking = false;
+        this.knight.invulnTimer = 0;
+        this.knight.attackCooldownTimer = 0;
+        this.knight.swingParticles = [];
         this.knight.setState("IDLE");
         if (this.selectedLevel.id === 1) {
             this.level1Puzzles.reset();
+        } else if (this.selectedLevel.id === 2) {
+            this.level2Castle.reset();
         }
         this._spawnEnemies();
         this._setState(GAME_STATES.PLAYING);
@@ -145,6 +155,8 @@ export class Game {
         this.keys.add(event.code);
 
         if (this.state === GAME_STATES.TITLE && (event.code === "Space" || event.code === "Enter")) {
+            this.startGame();
+        } else if (this.state === GAME_STATES.GAME_OVER && (event.code === "Space" || event.code === "Enter")) {
             this.startGame();
         } else if (this.state === GAME_STATES.PLAYING) {
             if (event.code === "Escape" || event.code === "KeyP") {
@@ -214,7 +226,7 @@ export class Game {
     update(dt) {
         this.elapsed += dt;
         if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
-            this.level2Castle.update(dt);
+            this.level2Castle.update(dt, this.state === GAME_STATES.PLAYING ? this.knight : null);
         } else {
             this.environment.update(dt);
         }
@@ -230,6 +242,18 @@ export class Game {
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.update(dt, this.knight, GAME_CONFIG.WIDTH);
                 activeSolids = [...this.solids, ...this.level1Puzzles.getActiveSolids()];
+            }
+            if (this.selectedLevel.id === 2) {
+                const platform = this.level2Castle.movingPlatform;
+                const bounds = this.knight.getBounds();
+                const wasStandingOnPlatform =
+                    this.knight.isGrounded &&
+                    Math.abs(bounds.y + bounds.height - platform.y) < 2 &&
+                    bounds.x < platform.previousX + platform.width &&
+                    bounds.x + bounds.width > platform.previousX;
+                if (wasStandingOnPlatform) {
+                    this.knight.x += platform.deltaX;
+                }
             }
             this.knight.update(dt, this.keys, GAME_CONFIG.WIDTH, activeSolids);
             const attackBox = this.knight.getAttackBounds();

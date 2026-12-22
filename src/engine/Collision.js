@@ -17,6 +17,50 @@ export const Collision = {
     },
 
     /**
+     * Check an axis-aligned box against a rotated rectangle using separating axes.
+     * @param {{x: number, y: number, width: number, height: number}} box
+     * @param {number} centerX
+     * @param {number} centerY
+     * @param {number} width
+     * @param {number} height
+     * @param {number} angle
+     */
+    intersectsRotatedRect(box, centerX, centerY, width, height, angle) {
+        const halfWidth = width / 2;
+        const halfHeight = height / 2;
+        const cos = Math.cos(angle);
+        const sin = Math.sin(angle);
+        const axes = [
+            [1, 0],
+            [0, 1],
+            [cos, sin],
+            [-sin, cos],
+        ];
+        const corners = [
+            [box.x, box.y],
+            [box.x + box.width, box.y],
+            [box.x + box.width, box.y + box.height],
+            [box.x, box.y + box.height],
+        ];
+
+        for (const [axisX, axisY] of axes) {
+            const boxProjections = corners.map(([x, y]) => x * axisX + y * axisY);
+            const boxMin = Math.min(...boxProjections);
+            const boxMax = Math.max(...boxProjections);
+            const centerProjection = centerX * axisX + centerY * axisY;
+            const radius =
+                halfWidth * Math.abs(cos * axisX + sin * axisY) +
+                halfHeight * Math.abs(-sin * axisX + cos * axisY);
+
+            if (boxMax < centerProjection - radius || boxMin > centerProjection + radius) {
+                return false;
+            }
+        }
+
+        return true;
+    },
+
+    /**
      * Resolve horizontal overlap between a moving entity and a solid AABB.
      * @param {object} entity - Entity with x, vx, and getBounds()
      * @param {{x: number, y: number, width: number, height: number}} solid

@@ -1,4 +1,5 @@
 import { GAME_CONFIG, PALETTE } from "../config/constants.js";
+import { Collision } from "../engine/Collision.js";
 import { DrawUtils } from "../engine/DrawUtils.js";
 
 /**
@@ -16,6 +17,8 @@ export class Level2Castle {
             { x: 410, y: 295, width: 150, height: 18, type: "castle_platform" },
             { x: 650, y: 355, width: 140, height: 18, type: "castle_platform" },
         ];
+        this.obstaclesActive = true;
+        this.reset();
 
         this.particles = Array.from({ length: 36 }, (_, i) => ({
             x: (i * 149) % this.width,
@@ -27,12 +30,53 @@ export class Level2Castle {
         }));
     }
 
-    getSolids() {
-        return this.solids;
+    reset() {
+        this.time = 0;
+        this.movingWall = {
+            x: 280, y: 368, baseX: 280, width: 26, height: 62, range: 60, speed: 1.8,
+        };
+        this.slidingGate = {
+            x: 520, y: 340, baseY: 340, width: 22, height: 90, range: 65, speed: 1.5,
+        };
+        this.movingPlatform = {
+            x: 460, y: 240, baseX: 460, previousX: 460, deltaX: 0,
+            width: 110, height: 18, range: 70, speed: 1.4,
+        };
+        this.rotatingBarrier = { cx: 720, cy: 365, radius: 48, angle: 0, speed: 2.2 };
     }
 
-    update(dt) {
+    getSolids() {
+        if (!this.obstaclesActive) return this.solids;
+        return [...this.solids, this.movingWall, this.slidingGate, this.movingPlatform];
+    }
+
+    update(dt, knight = null) {
         this.time += dt;
+
+        if (this.obstaclesActive) {
+            this.movingWall.x = this.movingWall.baseX + Math.sin(this.time * this.movingWall.speed) * this.movingWall.range;
+            this.slidingGate.y = this.slidingGate.baseY - (0.5 + 0.5 * Math.sin(this.time * this.slidingGate.speed)) * this.slidingGate.range;
+            this.movingPlatform.previousX = this.movingPlatform.x;
+            this.movingPlatform.x = this.movingPlatform.baseX + Math.sin(this.time * this.movingPlatform.speed) * this.movingPlatform.range;
+            this.movingPlatform.deltaX = this.movingPlatform.x - this.movingPlatform.previousX;
+            this.rotatingBarrier.angle += this.rotatingBarrier.speed * dt;
+
+            if (
+                knight &&
+                Collision.intersectsRotatedRect(
+                    knight.getBounds(),
+                    this.rotatingBarrier.cx,
+                    this.rotatingBarrier.cy,
+                    this.rotatingBarrier.radius * 2 + 14,
+                    14,
+                    this.rotatingBarrier.angle
+                )
+            ) {
+                knight.triggerDamage(10);
+            }
+        } else {
+            this.movingPlatform.deltaX = 0;
+        }
         for (const p of this.particles) {
             p.x += (p.vx + Math.sin(this.time + p.phase) * 4) * dt;
             p.y += p.vy * dt;
@@ -51,7 +95,77 @@ export class Level2Castle {
         this._renderPillarsAndBanners(ctx);
         this._renderTorches(ctx);
         this._renderFloorAndPlatforms(ctx);
+        this._renderDynamicObstacles(ctx);
         this._renderParticles(ctx);
+    }
+
+    _renderDynamicObstacles(ctx) {
+        if (!this.obstaclesActive) return;
+
+        const pulse = 0.35 + 0.3 * (0.5 + 0.5 * Math.sin(this.time * 6));
+        const wallMinX = this.movingWall.baseX - this.movingWall.range;
+        const wallMaxX = this.movingWall.baseX + this.movingWall.range + this.movingWall.width;
+        const gateMinY = this.slidingGate.baseY - this.slidingGate.range;
+        const gateMaxY = this.slidingGate.baseY + this.slidingGate.height;
+        const platformMinX = this.movingPlatform.baseX - this.movingPlatform.range;
+        const platformMaxX = this.movingPlatform.baseX + this.movingPlatform.range + this.movingPlatform.width;
+
+        // Mark each obstacle's travel lane so its motion is readable before contact.
+        ctx.save();
+        ctx.strokeStyle = `rgba(217, 74, 86, ${pulse.toFixed(2)})`;
+        ctx.fillStyle = `rgba(217, 74, 86, ${pulse.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(wallMinX, this.movingWall.y + this.movingWall.height / 2);
+        ctx.lineTo(wallMaxX, this.movingWall.y + this.movingWall.height / 2);
+        ctx.moveTo(this.slidingGate.x + this.slidingGate.width / 2, gateMinY);
+        ctx.lineTo(this.slidingGate.x + this.slidingGate.width / 2, gateMaxY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (const [x, y] of [
+            [wallMinX, this.movingWall.y + this.movingWall.height / 2],
+            [wallMaxX, this.movingWall.y + this.movingWall.height / 2],
+            [this.slidingGate.x + this.slidingGate.width / 2, gateMinY],
+            [this.slidingGate.x + this.slidingGate.width / 2, gateMaxY],
+        ]) {
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.strokeStyle = "rgba(92, 124, 250, 0.5)";
+        ctx.beginPath();
+        ctx.moveTo(platformMinX, this.movingPlatform.y + this.movingPlatform.height / 2);
+        ctx.lineTo(platformMaxX, this.movingPlatform.y + this.movingPlatform.height / 2);
+        ctx.stroke();
+
+        const { cx, cy, radius } = this.rotatingBarrier;
+        ctx.strokeStyle = `rgba(217, 74, 86, ${pulse.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Moving Stone Wall & Sliding Gate & Moving Platform
+        DrawUtils.drawRect(ctx, this.movingWall.x, this.movingWall.y, this.movingWall.width, this.movingWall.height, "#342e52", PALETTE.ACCENT_CRIMSON, 2);
+        DrawUtils.drawRect(ctx, this.slidingGate.x, this.slidingGate.y, this.slidingGate.width, this.slidingGate.height, "#4a252c", PALETTE.ACCENT_CRIMSON, 2);
+        DrawUtils.drawRect(ctx, this.movingPlatform.x, this.movingPlatform.y, this.movingPlatform.width, this.movingPlatform.height, "#2e3554", PALETTE.ACCENT_STEEL, 1.5);
+
+        // Rotating Medieval Barrier
+        const { angle } = this.rotatingBarrier;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+        ctx.fillStyle = "#5c647d";
+        ctx.fillRect(-radius, -5, radius * 2, 10);
+        ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
+        ctx.beginPath();
+        ctx.arc(radius, 0, 7, 0, Math.PI * 2);
+        ctx.arc(-radius, 0, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
     }
 
     _renderBackdrop(ctx) {
