@@ -105,7 +105,7 @@ export class Game {
         } else if (this.state === GAME_STATES.PLAYING) {
             if (event.code === "Escape" || event.code === "KeyP") {
                 this._setState(GAME_STATES.PAUSED);
-            } else if (event.code === "Space" || event.code === "Enter") {
+            } else if (event.code === "Enter" || event.code === "KeyJ") {
                 this.knight.triggerAttack();
             } else if (event.code === "KeyH") {
                 this.knight.triggerDamage();

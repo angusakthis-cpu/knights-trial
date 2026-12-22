@@ -16,9 +16,18 @@ export class Knight {
     constructor(x = 480, y = 430) {
         this.x = x;
         this.y = y;
+        this.groundY = y;
+        this.vx = 0;
+        this.vy = 0;
         this.facing = 1; // 1 = right, -1 = left
-        this.walkSpeed = 150;
-        this.runSpeed = 260;
+        this.isGrounded = true;
+
+        this.walkSpeed = 180;
+        this.runSpeed = 290;
+        this.acceleration = 1400;
+        this.deceleration = 1600;
+        this.gravity = 1500;
+        this.jumpVelocity = -540;
 
         this.state = KNIGHT_STATES.IDLE;
         this.animTime = 0;
@@ -81,16 +90,62 @@ export class Knight {
 
         const moveLeft = keys.has("ArrowLeft") || keys.has("KeyA");
         const moveRight = keys.has("ArrowRight") || keys.has("KeyD");
+        const jumpPressed = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
         const isRunning = keys.has("ShiftLeft") || keys.has("ShiftRight");
 
         let dir = 0;
         if (moveLeft) dir -= 1;
         if (moveRight) dir += 1;
 
+        const maxSpeed = isRunning ? this.runSpeed : this.walkSpeed;
+        const targetVx = dir * maxSpeed;
+
         if (dir !== 0) {
             this.facing = dir;
-            const speed = isRunning ? this.runSpeed : this.walkSpeed;
-            this.x = Math.min(Math.max(this.x + dir * speed * dt, 40), worldWidth - 40);
+            const step = this.acceleration * dt;
+            if (this.vx < targetVx) {
+                this.vx = Math.min(this.vx + step, targetVx);
+            } else if (this.vx > targetVx) {
+                this.vx = Math.max(this.vx - step, targetVx);
+            }
+        } else {
+            const step = this.deceleration * dt;
+            if (this.vx > 0) {
+                this.vx = Math.max(0, this.vx - step);
+            } else if (this.vx < 0) {
+                this.vx = Math.min(0, this.vx + step);
+            }
+        }
+
+        if (jumpPressed && this.isGrounded) {
+            this.vy = this.jumpVelocity;
+            this.isGrounded = false;
+        }
+
+        if (!this.isGrounded) {
+            this.vy += this.gravity * dt;
+        }
+
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+
+        // Horizontal boundaries
+        if (this.x < 40) {
+            this.x = 40;
+            this.vx = 0;
+        } else if (this.x > worldWidth - 40) {
+            this.x = worldWidth - 40;
+            this.vx = 0;
+        }
+
+        // Ground detection
+        if (this.y >= this.groundY) {
+            this.y = this.groundY;
+            this.vy = 0;
+            this.isGrounded = true;
+        }
+
+        if (Math.abs(this.vx) > 10) {
             this.setState(isRunning ? KNIGHT_STATES.RUN : KNIGHT_STATES.WALK);
         } else {
             this.setState(KNIGHT_STATES.IDLE);
