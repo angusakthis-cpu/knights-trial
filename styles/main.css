@@ -65,6 +65,11 @@ body {
     image-rendering: crisp-edges;
 }
 
+#game-canvas:focus-visible {
+    outline: 2px solid var(--gold-bright);
+    outline-offset: -4px;
+}
+
 /* In-game status overlay */
 .game-hud {
     position: absolute;
@@ -512,6 +517,40 @@ body {
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
 }
 
+.state-modal {
+    max-width: 540px;
+    animation: modal-arrive 0.2s ease-out both;
+}
+
+.state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+
+.state-actions .btn {
+    flex: 1 1 145px;
+}
+
+.btn:focus-visible,
+.level-card:focus-visible {
+    outline: 2px solid var(--gold-bright);
+    outline-offset: 3px;
+}
+
+@keyframes modal-arrive {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.99);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
 .modal-title {
     font-family: var(--font-display);
     font-size: 1.4rem;
@@ -629,5 +668,20 @@ body {
     .menu-actions {
         width: 100%;
         justify-content: center;
+    }
+
+    .modal-card {
+        max-height: calc(100% - 12px);
+        overflow-y: auto;
+        padding: clamp(14px, 4vw, 22px);
+    }
+
+    .state-actions {
+        flex-direction: column;
+    }
+
+    .state-actions .btn {
+        flex: 0 0 auto;
+        width: 100%;
     }
 }

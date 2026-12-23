@@ -35,6 +35,7 @@ function renderLevelCards(game) {
         `;
 
         card.addEventListener("click", () => {
+            if (game.inputBlocked) return;
             if (!game.setLevel(level.id)) return;
             container.querySelectorAll(".level-card").forEach((el) => {
                 const active = el === card;
@@ -58,7 +59,16 @@ function setupLevelSelection(game) {
 function setupUI(game) {
     const landingScreen = document.getElementById("landing-screen");
     const gameHud = document.getElementById("game-hud");
+    const pauseScreen = document.getElementById("pause-screen");
+    const gameOverScreen = document.getElementById("game-over-screen");
+    const levelCompleteScreen = document.getElementById("level-complete-screen");
     const victoryScreen = document.getElementById("victory-screen");
+    const gameOverTitle = document.getElementById("game-over-title");
+    const gameOverReason = document.getElementById("game-over-reason");
+    const gameOverScore = document.getElementById("game-over-score");
+    const levelCompleteScore = document.getElementById("level-complete-score");
+    const levelCompleteCombat = document.getElementById("level-complete-combat");
+    const levelCompletePuzzles = document.getElementById("level-complete-puzzles");
     const victoryScore = document.getElementById("victory-score");
     const victoryTitle = document.getElementById("victory-title");
     const victoryCombat = document.getElementById("victory-combat");
@@ -66,6 +76,14 @@ function setupUI(game) {
     const victoryUnlockNote = document.getElementById("victory-unlock-note");
     const continueLevel2Btn = document.getElementById("btn-continue-level2");
     const victoryMenuBtn = document.getElementById("btn-victory-menu");
+    const pauseResumeBtn = document.getElementById("btn-pause-resume");
+    const pauseRestartBtn = document.getElementById("btn-pause-restart");
+    const pauseMenuBtn = document.getElementById("btn-pause-menu");
+    const gameOverRestartBtn = document.getElementById("btn-gameover-restart");
+    const gameOverMenuBtn = document.getElementById("btn-gameover-menu");
+    const levelCompleteReplayBtn = document.getElementById("btn-levelcomplete-replay");
+    const levelCompleteMenuBtn = document.getElementById("btn-levelcomplete-menu");
+    const victoryReplayBtn = document.getElementById("btn-victory-replay");
     const startBtn = document.getElementById("btn-start-game");
     const howToPlayBtn = document.getElementById("btn-how-to-play");
     const modal = document.getElementById("how-to-play-modal");
@@ -102,7 +120,6 @@ function setupUI(game) {
         const isVisible = [
             GAME_STATES.PLAYING,
             GAME_STATES.PAUSED,
-            GAME_STATES.GAME_OVER,
         ].includes(snapshot.state);
         setClass(gameHud, "hidden", !isVisible);
         if (gameHud.dataset.state !== snapshot.state.toLowerCase()) {
@@ -175,27 +192,74 @@ function setupUI(game) {
     game.onHudUpdate = renderHud;
     game.onStateChange = (state) => {
         if (landingScreen) {
-            landingScreen.classList.toggle("hidden", state !== GAME_STATES.TITLE);
-            if (state === GAME_STATES.TITLE) {
+            landingScreen.classList.toggle("hidden", state !== GAME_STATES.MAIN_MENU);
+            if (state === GAME_STATES.MAIN_MENU) {
                 renderLevelCards(game);
+            }
+        }
+        if (pauseScreen) pauseScreen.classList.toggle("hidden", state !== GAME_STATES.PAUSED);
+        if (gameOverScreen) {
+            const isGameOver = state === GAME_STATES.GAME_OVER;
+            gameOverScreen.classList.toggle("hidden", !isGameOver);
+            if (isGameOver) {
+                if (gameOverTitle) {
+                    gameOverTitle.textContent = game.gameOverReason === "timeout"
+                        ? "Time Has Run Out"
+                        : "Fallen in the Trial";
+                }
+                if (gameOverReason) {
+                    gameOverReason.textContent = game.gameOverReason === "timeout"
+                        ? "The sands of the hourglass have run dry."
+                        : "Your strength has been spent.";
+                }
+                if (gameOverScore) gameOverScore.textContent = String(game.progression.score);
+            }
+        }
+        if (levelCompleteScreen) {
+            const isLevelComplete = state === GAME_STATES.LEVEL_COMPLETE;
+            levelCompleteScreen.classList.toggle("hidden", !isLevelComplete);
+            if (isLevelComplete) {
+                const snapshot = game.getHudSnapshot();
+                if (levelCompleteScore) levelCompleteScore.textContent = String(snapshot.score);
+                if (levelCompleteCombat) {
+                    levelCompleteCombat.textContent = `${snapshot.combatCompleted} / ${snapshot.combatTotal}`;
+                }
+                if (levelCompletePuzzles) {
+                    levelCompletePuzzles.textContent = `${snapshot.puzzleCompleted} / ${snapshot.puzzleTotal}`;
+                }
             }
         }
         if (victoryScreen) {
             const isVictory = state === GAME_STATES.VICTORY;
             victoryScreen.classList.toggle("hidden", !isVictory);
             if (isVictory) {
-                const isLevel2 = game.selectedLevel.id === 2;
-                if (victoryScore) victoryScore.textContent = String(game.progression.score);
-                if (victoryTitle) victoryTitle.textContent = `LEVEL ${game.selectedLevel.id} COMPLETED`;
-                if (victoryCombat) victoryCombat.textContent = isLevel2 ? "2 / 2" : "1 / 1";
-                if (victoryPuzzles) victoryPuzzles.textContent = isLevel2 ? "6 / 6" : "3 / 3";
-                if (victoryUnlockNote) {
-                    victoryUnlockNote.textContent = isLevel2
-                        ? "Both combat waves and all castle objectives cleared!"
-                        : "Level 2: Iron Keep Unlocked!";
+                const snapshot = game.getHudSnapshot();
+                if (victoryScore) victoryScore.textContent = String(snapshot.score);
+                if (victoryTitle) victoryTitle.textContent = `LEVEL ${game.selectedLevel.id} VICTORY`;
+                if (victoryCombat) {
+                    victoryCombat.textContent = `${snapshot.combatCompleted} / ${snapshot.combatTotal}`;
                 }
-                if (continueLevel2Btn) continueLevel2Btn.hidden = isLevel2;
+                if (victoryPuzzles) {
+                    victoryPuzzles.textContent = `${snapshot.puzzleCompleted} / ${snapshot.puzzleTotal}`;
+                }
+                if (victoryUnlockNote) {
+                    victoryUnlockNote.textContent = game.lastCompletionResult && game.lastCompletionResult.unlockedNext
+                        ? `${snapshot.levelName} conquered. The next trial is unlocked!`
+                        : `All required objectives for ${snapshot.levelName} are complete.`;
+                }
             }
+        }
+        if (modal) modal.classList.add("hidden");
+        game.inputBlocked = false;
+        const activeDialog = [pauseScreen, gameOverScreen, levelCompleteScreen, victoryScreen]
+            .find((screen) => screen && !screen.classList.contains("hidden"));
+        if (activeDialog) {
+            const firstButton = activeDialog.querySelector("button:not([hidden]):not(:disabled)");
+            if (firstButton) firstButton.focus();
+        } else if (state === GAME_STATES.PLAYING) {
+            game.canvas.focus();
+        } else if (state === GAME_STATES.MAIN_MENU && startBtn) {
+            startBtn.focus();
         }
         renderHud(game.getHudSnapshot());
     };
@@ -209,25 +273,83 @@ function setupUI(game) {
     }
 
     if (victoryMenuBtn) {
-        victoryMenuBtn.addEventListener("click", () => game.returnToTitle());
+        victoryMenuBtn.addEventListener("click", () => game.returnToMainMenu());
+    }
+
+    if (pauseResumeBtn) {
+        pauseResumeBtn.addEventListener("click", () => game.resumeGame());
+    }
+
+    if (pauseRestartBtn) {
+        pauseRestartBtn.addEventListener("click", () => game.restartLevel());
+    }
+
+    if (pauseMenuBtn) {
+        pauseMenuBtn.addEventListener("click", () => game.returnToMainMenu());
+    }
+
+    if (gameOverRestartBtn) {
+        gameOverRestartBtn.addEventListener("click", () => game.restartLevel());
+    }
+
+    if (gameOverMenuBtn) {
+        gameOverMenuBtn.addEventListener("click", () => game.returnToMainMenu());
+    }
+
+    if (levelCompleteReplayBtn) {
+        levelCompleteReplayBtn.addEventListener("click", () => game.restartLevel());
+    }
+
+    if (levelCompleteMenuBtn) {
+        levelCompleteMenuBtn.addEventListener("click", () => game.returnToMainMenu());
+    }
+
+    if (victoryReplayBtn) {
+        victoryReplayBtn.addEventListener("click", () => game.restartLevel());
     }
 
     if (startBtn) {
-        startBtn.addEventListener("click", () => game.startGame());
+        startBtn.addEventListener("click", () => {
+            if (!game.inputBlocked) game.startGame();
+        });
     }
 
     if (howToPlayBtn && modal) {
-        howToPlayBtn.addEventListener("click", () => modal.classList.remove("hidden"));
+        howToPlayBtn.addEventListener("click", () => {
+            if (game.inputBlocked) return;
+            game.inputBlocked = true;
+            modal.classList.remove("hidden");
+            if (closeModalBtn) {
+                window.setTimeout(() => {
+                    if (!modal.classList.contains("hidden")) closeModalBtn.focus();
+                }, 0);
+            }
+        });
     }
 
     if (closeModalBtn && modal) {
-        closeModalBtn.addEventListener("click", () => modal.classList.add("hidden"));
+        const closeHowToPlay = () => {
+            modal.classList.add("hidden");
+            game.inputBlocked = false;
+            if (howToPlayBtn) howToPlayBtn.focus();
+        };
+        closeModalBtn.addEventListener("click", closeHowToPlay);
+        document.addEventListener("keydown", (event) => {
+            if (event.code === "Escape" && !modal.classList.contains("hidden")) {
+                event.preventDefault();
+                closeHowToPlay();
+            }
+        });
     }
 
     if (modal) {
         modal.addEventListener("click", (event) => {
             if (event.target === modal) {
-                modal.classList.add("hidden");
+                if (closeModalBtn) closeModalBtn.click();
+                else {
+                    modal.classList.add("hidden");
+                    game.inputBlocked = false;
+                }
             }
         });
     }

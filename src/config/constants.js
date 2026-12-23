@@ -15,11 +15,13 @@ export const GAME_CONFIG = Object.freeze({
 
 export const GAME_STATES = Object.freeze({
     BOOT: "BOOT",
-    TITLE: "TITLE",
+    MAIN_MENU: "MAIN_MENU",
+    TITLE: "MAIN_MENU",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
-    VICTORY: "VICTORY",
     GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
 });
 
 export const PALETTE = Object.freeze({

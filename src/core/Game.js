@@ -57,6 +57,8 @@ export class Game {
         this.lastTimestamp = 0;
         this.rafId = null;
         this.keys = new Set();
+        this.eventsBound = false;
+        this.inputBlocked = false;
 
         this._loop = this._loop.bind(this);
         this._handleKeyDown = this._handleKeyDown.bind(this);
@@ -65,12 +67,12 @@ export class Game {
     }
 
     /**
-     * Initialize canvas dimensions, input listeners, and enter the title state.
+     * Initialize canvas dimensions, input listeners, and enter the main menu.
      */
     init() {
         this._configureCanvas();
         this._bindEvents();
-        this._setState(GAME_STATES.TITLE);
+        this._setState(GAME_STATES.MAIN_MENU);
         this.start();
     }
 
@@ -79,6 +81,7 @@ export class Game {
      * @param {number} levelId
      */
     setLevel(levelId) {
+        if (![GAME_STATES.MAIN_MENU, GAME_STATES.LEVEL_COMPLETE].includes(this.state)) return false;
         if (!this.progression.isLevelUnlocked(levelId)) return false;
         const found = LEVELS.find((lvl) => lvl.id === levelId);
         if (found) {
@@ -92,6 +95,26 @@ export class Game {
      * Transition into active gameplay.
      */
     startGame() {
+        if (![GAME_STATES.MAIN_MENU, GAME_STATES.LEVEL_COMPLETE].includes(this.state)) return false;
+        this._beginLevel();
+        return true;
+    }
+
+    restartLevel() {
+        if (![GAME_STATES.PLAYING, GAME_STATES.PAUSED, GAME_STATES.GAME_OVER, GAME_STATES.LEVEL_COMPLETE, GAME_STATES.VICTORY].includes(this.state)) {
+            return false;
+        }
+        const wasPlaying = this.state === GAME_STATES.PLAYING;
+        this._beginLevel();
+        if (wasPlaying) this._notifyHudUpdate();
+        return true;
+    }
+
+    resumeGame() {
+        return this.state === GAME_STATES.PAUSED && this._setState(GAME_STATES.PLAYING);
+    }
+
+    _beginLevel() {
         this.gameOverReason = null;
         this.completedPuzzleObjectives.clear();
         this.knight.hp = this.knight.maxHp;
@@ -101,28 +124,39 @@ export class Game {
         this.knight.vy = 0;
         this.knight.isGrounded = true;
         this.knight.isBlocking = false;
+        this.knight.facing = 1;
+        this.knight.animTime = 0;
+        this.knight.stateTimer = 0;
         this.knight.invulnTimer = 0;
         this.knight.attackCooldownTimer = 0;
+        this.knight.hasHitThisSwing = false;
         this.knight.swingParticles = [];
         this.knight.setState("IDLE");
+        this.elapsed = 0;
+        for (const solid of this.solids) {
+            if (solid.type === "moving") solid.x = solid.baseX;
+        }
+        this.level1Puzzles.reset();
+        this.level2Castle.reset();
+        this.level2Trials.reset();
         if (this.selectedLevel.id === 1) {
             this.level2Timer.stop();
-            this.level1Puzzles.reset();
         } else if (this.selectedLevel.id === 2) {
             this.level2Timer.start();
-            this.level2Castle.reset();
-            this.level2Trials.reset();
         } else {
             this.level2Timer.stop();
         }
+        this.keys.clear();
         this._spawnEnemies();
         this._setState(GAME_STATES.PLAYING);
     }
 
     completeCurrentLevel() {
+        if (this.state !== GAME_STATES.PLAYING || !this.getHudSnapshot().objectivesComplete) return false;
         const result = this.progression.completeLevel(this.selectedLevel.id, 300);
         this.lastCompletionResult = result;
-        this._setState(GAME_STATES.VICTORY);
+        const nextState = this.selectedLevel.id === 1 ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.VICTORY;
+        return this._setState(nextState);
     }
 
     _spawnEnemies() {
@@ -241,21 +275,45 @@ export class Game {
      * Return to the title landing screen.
      */
     returnToTitle() {
-        this._setState(GAME_STATES.TITLE);
+        return this.returnToMainMenu();
+    }
+
+    returnToMainMenu() {
+        return this._setState(GAME_STATES.MAIN_MENU);
     }
 
     _setState(nextState) {
         const previousState = this.state;
+        const transitions = {
+            [GAME_STATES.BOOT]: [GAME_STATES.MAIN_MENU],
+            [GAME_STATES.MAIN_MENU]: [GAME_STATES.PLAYING],
+            [GAME_STATES.PLAYING]: [
+                GAME_STATES.PAUSED,
+                GAME_STATES.GAME_OVER,
+                GAME_STATES.LEVEL_COMPLETE,
+                GAME_STATES.VICTORY,
+            ],
+            [GAME_STATES.PAUSED]: [GAME_STATES.PLAYING, GAME_STATES.MAIN_MENU],
+            [GAME_STATES.GAME_OVER]: [GAME_STATES.PLAYING, GAME_STATES.MAIN_MENU],
+            [GAME_STATES.LEVEL_COMPLETE]: [GAME_STATES.PLAYING, GAME_STATES.MAIN_MENU],
+            [GAME_STATES.VICTORY]: [GAME_STATES.PLAYING, GAME_STATES.MAIN_MENU],
+        };
+        if (nextState === previousState || !transitions[previousState] || !transitions[previousState].includes(nextState)) {
+            return false;
+        }
+
         this.state = nextState;
+        this.keys.clear();
         if (this.selectedLevel.id === 2) {
             if (nextState === GAME_STATES.PAUSED) {
                 this.level2Timer.pause();
             } else if (nextState === GAME_STATES.PLAYING && previousState === GAME_STATES.PAUSED) {
                 this.level2Timer.resume();
             } else if (
-                nextState === GAME_STATES.TITLE ||
+                nextState === GAME_STATES.MAIN_MENU ||
                 nextState === GAME_STATES.VICTORY ||
-                nextState === GAME_STATES.GAME_OVER
+                nextState === GAME_STATES.GAME_OVER ||
+                nextState === GAME_STATES.LEVEL_COMPLETE
             ) {
                 this.level2Timer.stop();
             }
@@ -264,6 +322,7 @@ export class Game {
             this.onStateChange(nextState);
         }
         this._notifyHudUpdate();
+        return true;
     }
 
     _configureCanvas() {
@@ -273,9 +332,11 @@ export class Game {
     }
 
     _bindEvents() {
+        if (this.eventsBound) return;
         window.addEventListener("keydown", this._handleKeyDown);
         window.addEventListener("keyup", this._handleKeyUp);
         window.addEventListener("resize", this._handleResize);
+        this.eventsBound = true;
     }
 
     _handleResize() {
@@ -283,12 +344,21 @@ export class Game {
     }
 
     _handleKeyDown(event) {
-        this.keys.add(event.code);
+        if (event.repeat || this.inputBlocked) return;
+        const targetInUi = event.target instanceof Element &&
+            event.target.closest("#ui-overlay button, #ui-overlay [role='dialog']");
+        if (targetInUi && !(this.state === GAME_STATES.PAUSED && ["Escape", "KeyP"].includes(event.code))) return;
+        const handledKeys = [
+            "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "KeyD", "KeyW", "KeyS",
+            "Space", "Enter", "Escape", "KeyP", "KeyJ", "KeyH", "KeyV", "KeyE", "KeyB", "KeyK",
+            "ShiftLeft", "ShiftRight",
+        ];
+        if (handledKeys.includes(event.code)) event.preventDefault();
 
-        if (this.state === GAME_STATES.TITLE && (event.code === "Space" || event.code === "Enter")) {
+        if (this.state === GAME_STATES.MAIN_MENU && (event.code === "Space" || event.code === "Enter")) {
             this.startGame();
         } else if (this.state === GAME_STATES.GAME_OVER && (event.code === "Space" || event.code === "Enter")) {
-            this.startGame();
+            this.restartLevel();
         } else if (this.state === GAME_STATES.PLAYING) {
             if (event.code === "Escape" || event.code === "KeyP") {
                 this._setState(GAME_STATES.PAUSED);
@@ -320,6 +390,12 @@ export class Game {
         } else if (this.state === GAME_STATES.PAUSED && (event.code === "Escape" || event.code === "KeyP")) {
             this._setState(GAME_STATES.PLAYING);
         }
+        if (
+            this.state === GAME_STATES.PLAYING &&
+            ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "ShiftRight", "KeyK"].includes(event.code)
+        ) {
+            this.keys.add(event.code);
+        }
         this._notifyHudUpdate();
     }
 
@@ -345,9 +421,12 @@ export class Game {
     destroy() {
         this.stop();
         this.level2Timer.stop();
-        window.removeEventListener("keydown", this._handleKeyDown);
-        window.removeEventListener("keyup", this._handleKeyUp);
-        window.removeEventListener("resize", this._handleResize);
+        if (this.eventsBound) {
+            window.removeEventListener("keydown", this._handleKeyDown);
+            window.removeEventListener("keyup", this._handleKeyUp);
+            window.removeEventListener("resize", this._handleResize);
+            this.eventsBound = false;
+        }
     }
 
     _loop(timestamp) {
@@ -368,6 +447,14 @@ export class Game {
      * @param {number} dt - Delta time in seconds.
      */
     update(dt) {
+        if (this.state === GAME_STATES.PAUSED || [
+            GAME_STATES.GAME_OVER,
+            GAME_STATES.VICTORY,
+            GAME_STATES.LEVEL_COMPLETE,
+        ].includes(this.state)) {
+            return;
+        }
+
         this.elapsed += dt;
         if (
             this.selectedLevel.id === 2 &&
@@ -376,9 +463,10 @@ export class Game {
         ) {
             this.gameOverReason = "timeout";
             this._setState(GAME_STATES.GAME_OVER);
+            return;
         }
 
-        if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
+        if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.MAIN_MENU) {
             if (this.state === GAME_STATES.PLAYING) {
                 this.level2Castle.update(dt, this.knight);
             }
@@ -464,12 +552,12 @@ export class Game {
 
         DrawUtils.clearCanvas(ctx, WIDTH, HEIGHT);
         this.camera.applyTransform(ctx);
-        if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
+        if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.MAIN_MENU) {
             this.level2Castle.render(ctx);
         } else {
             this.environment.render(ctx);
         }
-        if (this.state !== GAME_STATES.TITLE) {
+        if (this.state !== GAME_STATES.MAIN_MENU) {
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.render(ctx, this.knight);
             } else if (this.selectedLevel.id === 2) {
@@ -497,17 +585,6 @@ export class Game {
         }
         this.camera.resetTransform(ctx);
 
-        if (this.state === GAME_STATES.TITLE) {
-            this._renderCenteredText(ctx, WIDTH, HEIGHT, GAME_CONFIG.TITLE, "Press SPACE or ENTER to begin");
-        } else if (this.state === GAME_STATES.PAUSED) {
-            this._renderCenteredText(ctx, WIDTH, HEIGHT, "Paused", "Press ESC or P to resume");
-        } else if (this.state === GAME_STATES.GAME_OVER) {
-            if (this.gameOverReason === "timeout") {
-                this._renderCenteredText(ctx, WIDTH, HEIGHT, "Time Expired", "Level 2 failed - Press SPACE or ENTER to retry");
-            } else {
-                this._renderCenteredText(ctx, WIDTH, HEIGHT, "Fallen in Trial", "Press SPACE or ENTER to retry");
-            }
-        }
     }
 
     _renderBackgroundGrid(ctx, width, height) {
@@ -526,21 +603,5 @@ export class Game {
         }
 
         ctx.stroke();
-    }
-
-    _renderCenteredText(ctx, width, height, heading, subtitle) {
-        DrawUtils.drawText(ctx, heading, width / 2, height / 2 - 20, {
-            color: PALETTE.ACCENT_GOLD,
-            font: "bold 42px system-ui, sans-serif",
-            align: "center",
-            baseline: "middle",
-        });
-
-        DrawUtils.drawText(ctx, subtitle, width / 2, height / 2 + 28, {
-            color: PALETTE.TEXT_MUTED,
-            font: "18px system-ui, sans-serif",
-            align: "center",
-            baseline: "middle",
-        });
     }
 }

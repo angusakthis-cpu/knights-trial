@@ -12,7 +12,7 @@
 <body>
     <main id="game-container" aria-label="Knight's Trial Game">
         <div class="stage-frame">
-            <canvas id="game-canvas"></canvas>
+            <canvas id="game-canvas" tabindex="0" aria-label="Game arena. Use arrow keys or WASD to move."></canvas>
 
             <section id="game-hud" class="game-hud hidden" aria-label="Game information">
                 <section class="hud-panel hud-vitals" aria-label="Player status">
@@ -89,18 +89,64 @@
                     </div>
                 </section>
 
+                <section id="pause-screen" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+                    <div class="modal-card state-modal">
+                        <p class="game-code">TRIAL SUSPENDED</p>
+                        <h2 id="pause-title" class="modal-title">Paused</h2>
+                        <p class="modal-intro">The trial is held in stillness. Choose how you wish to proceed.</p>
+                        <div class="state-actions">
+                            <button id="btn-pause-resume" class="btn btn-primary" type="button">Resume</button>
+                            <button id="btn-pause-restart" class="btn btn-secondary" type="button">Restart Level</button>
+                            <button id="btn-pause-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="game-over-screen" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+                    <div class="modal-card state-modal">
+                        <p class="game-code">TRIAL FAILED</p>
+                        <h2 id="game-over-title" class="modal-title">Fallen in the Trial</h2>
+                        <p id="game-over-reason" class="modal-intro">Your strength has been spent.</p>
+                        <ul class="controls-list">
+                            <li><strong>Final Score:</strong> <span id="game-over-score">0</span></li>
+                        </ul>
+                        <div class="state-actions">
+                            <button id="btn-gameover-restart" class="btn btn-primary" type="button">Retry Level</button>
+                            <button id="btn-gameover-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="level-complete-screen" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="level-complete-title">
+                    <div class="modal-card state-modal">
+                        <p class="game-code">TRIAL CONQUERED</p>
+                        <h2 id="level-complete-title" class="modal-title">LEVEL I COMPLETED</h2>
+                        <ul class="controls-list">
+                            <li><strong>Final Score:</strong> <span id="level-complete-score">0</span></li>
+                            <li><strong>Combat Objectives:</strong> <span id="level-complete-combat">1 / 1</span></li>
+                            <li><strong>Puzzle Objectives:</strong> <span id="level-complete-puzzles">3 / 3</span></li>
+                        </ul>
+                        <p class="unlock-banner">Level 2: Iron Keep Unlocked!</p>
+                        <div class="state-actions">
+                            <button id="btn-continue-level2" class="btn btn-primary" type="button">Continue to Level 2</button>
+                            <button id="btn-levelcomplete-replay" class="btn btn-secondary" type="button">Replay Level 1</button>
+                            <button id="btn-levelcomplete-menu" class="btn btn-secondary" type="button">Main Menu</button>
+                        </div>
+                    </div>
+                </section>
+
                 <section id="victory-screen" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
                     <div class="modal-card victory-card">
                         <p class="game-code">TRIAL CONQUERED</p>
-                        <h2 id="victory-title" class="modal-title">LEVEL 1 COMPLETED</h2>
+                        <h2 id="victory-title" class="modal-title">VICTORY</h2>
                         <ul class="controls-list">
-                            <li><strong>Total Score:</strong> <span id="victory-score">0</span></li>
-                            <li><strong>Combat Objectives:</strong> <span id="victory-combat">1 / 1</span></li>
-                            <li><strong>Puzzle Objectives:</strong> <span id="victory-puzzles">3 / 3</span></li>
+                            <li><strong>Final Score:</strong> <span id="victory-score">0</span></li>
+                            <li><strong>Combat Objectives:</strong> <span id="victory-combat">2 / 2</span></li>
+                            <li><strong>Puzzle Objectives:</strong> <span id="victory-puzzles">4 / 4</span></li>
                         </ul>
-                        <p id="victory-unlock-note" class="unlock-banner">Level 2: Iron Keep Unlocked!</p>
-                        <div class="menu-actions" style="justify-content: center;">
-                            <button id="btn-continue-level2" class="btn btn-primary" type="button">Continue to Level 2</button>
+                        <p id="victory-unlock-note" class="unlock-banner">The Iron Keep has been conquered.</p>
+                        <div class="state-actions">
+                            <button id="btn-victory-replay" class="btn btn-primary" type="button">Replay Level</button>
                             <button id="btn-victory-menu" class="btn btn-secondary" type="button">Main Menu</button>
                         </div>
                     </div>
