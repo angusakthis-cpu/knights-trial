@@ -6,6 +6,8 @@ export const ENEMY_STATES = Object.freeze({
     PATROL: "PATROL",
     CHASE: "CHASE",
     ATTACK: "ATTACK",
+    WINDUP: "WINDUP",
+    RECOVER: "RECOVER",
     HURT: "HURT",
     DEFEATED: "DEFEATED",
 });
@@ -43,6 +45,42 @@ export const ENEMY_TYPES = Object.freeze({
         attackRange: 46,
         bodyColor: "#231d30",
         trimColor: "#c0395b",
+    },
+    CASTLE_DUELIST: {
+        name: "Castle Duelist",
+        maxHp: 75,
+        speed: 72,
+        damage: 14,
+        attackCooldown: 1.8,
+        detectRange: 250,
+        attackRange: 54,
+        bodyColor: "#424b68",
+        trimColor: "#e6b84c",
+        combatProfile: {
+            windup: 0.72,
+            active: 0.3,
+            recovery: 0.88,
+            range: 56,
+            attackHeight: 46,
+        },
+    },
+    CASTLE_BRUTE: {
+        name: "Castle Brute",
+        maxHp: 105,
+        speed: 48,
+        damage: 21,
+        attackCooldown: 2.45,
+        detectRange: 230,
+        attackRange: 72,
+        bodyColor: "#493746",
+        trimColor: "#d94a56",
+        combatProfile: {
+            windup: 1.05,
+            active: 0.38,
+            recovery: 1.2,
+            range: 76,
+            attackHeight: 58,
+        },
     },
 });
 
@@ -89,6 +127,18 @@ export class Enemy {
         };
     }
 
+    getAttackBounds() {
+        const profile = this.type.combatProfile;
+        if (!profile || this.state !== ENEMY_STATES.ATTACK) return null;
+
+        return {
+            x: this.facing === 1 ? this.x + 8 : this.x - profile.range,
+            y: this.y - profile.attackHeight - 4,
+            width: profile.range,
+            height: profile.attackHeight,
+        };
+    }
+
     takeDamage(amount) {
         if (!this.isAlive) return false;
         this.hp = Math.max(0, this.hp - amount);
@@ -114,6 +164,11 @@ export class Enemy {
             if (this.stateTimer >= this.defeatDuration) {
                 this.readyForRemoval = true;
             }
+            return;
+        }
+
+        if (this.type.combatProfile) {
+            this._updateAdvancedCombat(dt, knight, worldWidth);
             return;
         }
 
@@ -180,6 +235,78 @@ export class Enemy {
         this.x = Math.min(Math.max(this.x, 40), worldWidth - 40);
     }
 
+    _updateAdvancedCombat(dt, knight, worldWidth) {
+        const profile = this.type.combatProfile;
+        if (this.state === ENEMY_STATES.HURT) {
+            if (this.stateTimer >= 0.24) {
+                this.state = ENEMY_STATES.CHASE;
+                this.stateTimer = 0;
+            }
+            return;
+        }
+
+        const dx = knight.x - this.x;
+        const distance = Math.abs(dx);
+        if (this.state === ENEMY_STATES.WINDUP) {
+            if (this.stateTimer >= profile.windup) {
+                this.state = ENEMY_STATES.ATTACK;
+                this.stateTimer = 0;
+                this.hasDealtDamage = false;
+            }
+            return;
+        }
+
+        if (this.state === ENEMY_STATES.ATTACK) {
+            if (!this.hasDealtDamage && this.stateTimer >= profile.active * 0.35) {
+                this.hasDealtDamage = true;
+                const attackBounds = this.getAttackBounds();
+                if (attackBounds && Collision.intersects(attackBounds, knight.getBounds())) {
+                    knight.triggerDamage(this.damage);
+                }
+            }
+            if (this.stateTimer >= profile.active) {
+                this.state = ENEMY_STATES.RECOVER;
+                this.stateTimer = 0;
+            }
+            return;
+        }
+
+        if (this.state === ENEMY_STATES.RECOVER) {
+            if (this.stateTimer >= profile.recovery) {
+                this.state = ENEMY_STATES.CHASE;
+                this.stateTimer = 0;
+            }
+            return;
+        }
+
+        if (distance <= profile.range && this.attackCooldownTimer <= 0) {
+            this.facing = dx >= 0 ? 1 : -1;
+            this.state = ENEMY_STATES.WINDUP;
+            this.stateTimer = 0;
+            this.attackCooldownTimer = this.attackCooldown;
+            return;
+        }
+
+        if (distance <= this.detectRange) {
+            this.state = ENEMY_STATES.CHASE;
+            this.facing = dx >= 0 ? 1 : -1;
+            if (distance > profile.range * 0.72) {
+                this.x += this.facing * this.speed * dt;
+            }
+        } else {
+            this.state = ENEMY_STATES.PATROL;
+            this.x += this.facing * (this.speed * 0.55) * dt;
+            if (this.x <= this.patrolMinX || this.x >= this.patrolMaxX) {
+                this.x = Math.min(Math.max(this.x, this.patrolMinX), this.patrolMaxX);
+                this.facing *= -1;
+                this.state = ENEMY_STATES.IDLE;
+                this.stateTimer = 0;
+            }
+        }
+
+        this.x = Math.min(Math.max(this.x, 40), worldWidth - 40);
+    }
+
     render(ctx) {
         ctx.save();
         ctx.translate(Math.round(this.x), Math.round(this.y));
@@ -224,14 +351,33 @@ export class Enemy {
 
         ctx.restore();
 
-        // Compact HP bar above living enemy
-        if (this.isAlive && this.hp < this.maxHp) {
-            const barW = 32;
+        if (this.isAlive && this.type.combatProfile) {
+            const profile = this.type.combatProfile;
+            if (this.state === ENEMY_STATES.WINDUP) {
+                const pulse = 0.55 + 0.35 * Math.sin(this.stateTimer * 18);
+                ctx.fillStyle = `rgba(217, 74, 86, ${pulse.toFixed(2)})`;
+                const attackX = this.facing === 1 ? this.x + 10 : this.x - profile.range - 10;
+                ctx.fillRect(attackX, this.y - 8, profile.range, 5);
+                ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
+                ctx.font = "bold 12px system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("!", this.x, this.y - 78);
+            } else if (this.state === ENEMY_STATES.RECOVER) {
+                ctx.fillStyle = PALETTE.TEXT_MUTED;
+                ctx.font = "bold 10px system-ui, sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("RECOVER", this.x, this.y - 78);
+            }
+        }
+
+        // Castle enemies keep a visible health bar so damage is easy to read.
+        if (this.isAlive && (this.hp < this.maxHp || this.type.combatProfile)) {
+            const barW = this.type.combatProfile ? 42 : 32;
             const ratio = this.hp / this.maxHp;
             ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
-            ctx.fillRect(this.x - barW / 2, this.y - 72, barW, 5);
+            ctx.fillRect(this.x - barW / 2, this.y - 73, barW, 6);
             ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
-            ctx.fillRect(this.x - barW / 2, this.y - 72, barW * ratio, 5);
+            ctx.fillRect(this.x - barW / 2, this.y - 73, barW * ratio, 6);
         }
     }
 }

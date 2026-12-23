@@ -59,6 +59,10 @@ function setupUI(game) {
     const landingScreen = document.getElementById("landing-screen");
     const victoryScreen = document.getElementById("victory-screen");
     const victoryScore = document.getElementById("victory-score");
+    const victoryTitle = document.getElementById("victory-title");
+    const victoryCombat = document.getElementById("victory-combat");
+    const victoryPuzzles = document.getElementById("victory-puzzles");
+    const victoryUnlockNote = document.getElementById("victory-unlock-note");
     const continueLevel2Btn = document.getElementById("btn-continue-level2");
     const victoryMenuBtn = document.getElementById("btn-victory-menu");
     const startBtn = document.getElementById("btn-start-game");
@@ -78,8 +82,18 @@ function setupUI(game) {
         if (victoryScreen) {
             const isVictory = state === GAME_STATES.VICTORY;
             victoryScreen.classList.toggle("hidden", !isVictory);
-            if (isVictory && victoryScore) {
-                victoryScore.textContent = String(game.progression.score);
+            if (isVictory) {
+                const isLevel2 = game.selectedLevel.id === 2;
+                if (victoryScore) victoryScore.textContent = String(game.progression.score);
+                if (victoryTitle) victoryTitle.textContent = `LEVEL ${game.selectedLevel.id} COMPLETED`;
+                if (victoryCombat) victoryCombat.textContent = isLevel2 ? "2 / 2" : "1 / 1";
+                if (victoryPuzzles) victoryPuzzles.textContent = isLevel2 ? "6 / 6" : "3 / 3";
+                if (victoryUnlockNote) {
+                    victoryUnlockNote.textContent = isLevel2
+                        ? "Both combat waves and all castle objectives cleared!"
+                        : "Level 2: Iron Keep Unlocked!";
+                }
+                if (continueLevel2Btn) continueLevel2Btn.hidden = isLevel2;
             }
         }
     };

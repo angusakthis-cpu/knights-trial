@@ -9,6 +9,7 @@ import { Knight } from "../entities/Knight.js";
 import { Environment } from "../world/Environment.js";
 import { Level1Puzzles } from "../world/Level1Puzzles.js";
 import { Level2Castle } from "../world/Level2Castle.js";
+import { Level2Trials } from "../world/Level2Trials.js";
 
 /**
  * Centralized game initialization and lifecycle controller.
@@ -37,6 +38,7 @@ export class Game {
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
         this.level2Castle = new Level2Castle();
+        this.level2Trials = new Level2Trials();
         this.knight = new Knight(GAME_CONFIG.WIDTH / 2, 430);
         this.debugCollisions = false;
 
@@ -105,6 +107,7 @@ export class Game {
         } else if (this.selectedLevel.id === 2) {
             this.level2Timer.start();
             this.level2Castle.reset();
+            this.level2Trials.reset();
         } else {
             this.level2Timer.stop();
         }
@@ -120,6 +123,11 @@ export class Game {
 
     _spawnEnemies() {
         const levelId = this.selectedLevel.id;
+        if (levelId === 2) {
+            this.enemies = this.level2Trials.createWave(1);
+            return;
+        }
+
         this.enemies = [new Enemy(340, 430, ENEMY_TYPES.GUARD, 110)];
         if (levelId >= 2) {
             this.enemies.push(new Enemy(650, 430, ENEMY_TYPES.ARMORED_KNIGHT, 90));
@@ -194,6 +202,14 @@ export class Game {
                 this.level1Puzzles.handleInteract(this.knight, combatCleared, () => {
                     this.completeCurrentLevel();
                 });
+            } else if (event.code === "KeyE" && this.selectedLevel.id === 2) {
+                const result = this.level2Trials.handleInteract(this.knight);
+                if (result.spawnWave) {
+                    this.enemies = this.level2Trials.createWave(result.spawnWave);
+                }
+                if (result.completed) {
+                    this.completeCurrentLevel();
+                }
             } else if (event.code === "KeyB") {
                 this.debugCollisions = !this.debugCollisions;
             }
@@ -258,7 +274,9 @@ export class Game {
         }
 
         if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
-            this.level2Castle.update(dt, this.state === GAME_STATES.PLAYING ? this.knight : null);
+            if (this.state === GAME_STATES.PLAYING) {
+                this.level2Castle.update(dt, this.knight);
+            }
         } else {
             this.environment.update(dt);
         }
@@ -271,6 +289,9 @@ export class Game {
 
         if (this.state === GAME_STATES.PLAYING) {
             let activeSolids = this.selectedLevel.id === 2 ? this.level2Castle.getSolids() : this.solids;
+            if (this.selectedLevel.id === 2) {
+                activeSolids = [...activeSolids, ...this.level2Trials.getSolids()];
+            }
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.update(dt, this.knight, GAME_CONFIG.WIDTH);
                 activeSolids = [...this.solids, ...this.level1Puzzles.getActiveSolids()];
@@ -304,7 +325,14 @@ export class Game {
                 }
             }
 
-            if (this.enemies.length === 0) {
+            if (this.selectedLevel.id === 2) {
+                if (this.enemies.length === 0) {
+                    this.level2Trials.markWaveCleared();
+                }
+                this.level2Trials.update(dt, this.knight);
+            }
+
+            if (this.enemies.length === 0 && this.selectedLevel.id !== 2) {
                 this.knight.triggerVictory();
             }
             if (this.knight.hp <= 0) {
@@ -331,6 +359,8 @@ export class Game {
         if (this.state !== GAME_STATES.TITLE) {
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.render(ctx, this.knight);
+            } else if (this.selectedLevel.id === 2) {
+                this.level2Trials.render(ctx, this.knight);
             }
             for (const solid of this.solids) {
                 DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
