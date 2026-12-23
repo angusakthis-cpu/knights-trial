@@ -31,12 +31,14 @@ export class Game {
 
         this.state = GAME_STATES.BOOT;
         this.progression = new Progression();
+        this.levelScoreCheckpoint = this.progression.score;
         this.selectedLevel = LEVELS[0];
         this.level2Timer = new CountdownTimer(GAME_CONFIG.LEVEL2_TIMER_SECONDS);
         this.gameOverReason = null;
         this.onStateChange = null;
         this.onHudUpdate = null;
         this.rewardedScoreEvents = new Set();
+        this.rewardedScoreEventsCheckpoint = new Set(this.rewardedScoreEvents);
         this.completedPuzzleObjectives = new Set();
         this.visualEffects = [];
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
@@ -108,7 +110,10 @@ export class Game {
             return false;
         }
         const wasPlaying = this.state === GAME_STATES.PLAYING;
-        this._beginLevel();
+        this.progression.score = this.levelScoreCheckpoint;
+        this.progression.save();
+        this.rewardedScoreEvents = new Set(this.rewardedScoreEventsCheckpoint);
+        this._beginLevel(true);
         if (wasPlaying) this._notifyHudUpdate();
         return true;
     }
@@ -117,7 +122,11 @@ export class Game {
         return this.state === GAME_STATES.PAUSED && this._setState(GAME_STATES.PLAYING);
     }
 
-    _beginLevel() {
+    _beginLevel(preserveScoreCheckpoint = false) {
+        if (!preserveScoreCheckpoint) {
+            this.levelScoreCheckpoint = this.progression.score;
+            this.rewardedScoreEventsCheckpoint = new Set(this.rewardedScoreEvents);
+        }
         this.gameOverReason = null;
         this.completedPuzzleObjectives.clear();
         this.knight.hp = this.knight.maxHp;
@@ -159,6 +168,8 @@ export class Game {
         if (this.state !== GAME_STATES.PLAYING || !this.getHudSnapshot().objectivesComplete) return false;
         const result = this.progression.completeLevel(this.selectedLevel.id, 300);
         this.lastCompletionResult = result;
+        this.levelScoreCheckpoint = this.progression.score;
+        this.rewardedScoreEventsCheckpoint = new Set(this.rewardedScoreEvents);
         this.knight.triggerVictory();
         this._spawnRing(this.knight.x, this.knight.y - 36, PALETTE.ACCENT_GOLD, 38);
         const nextState = this.selectedLevel.id === 1 ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.VICTORY;
@@ -733,8 +744,10 @@ export class Game {
             } else if (this.selectedLevel.id === 2) {
                 this.level2Trials.render(ctx, this.knight);
             }
-            for (const solid of this.solids) {
-                DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
+            if (this.selectedLevel.id === 1) {
+                for (const solid of this.solids) {
+                    DrawUtils.drawRect(ctx, solid.x, solid.y, solid.width, solid.height, "#25293d", PALETTE.ACCENT_GOLD, 1);
+                }
             }
             for (const enemy of this.enemies) {
                 enemy.render(ctx);
@@ -749,7 +762,10 @@ export class Game {
                 for (const enemy of this.enemies) {
                     if (enemy.isAlive) Collision.drawDebugBox(ctx, enemy.getBounds(), "#f87171");
                 }
-                for (const solid of this.solids) {
+                const activeSolids = this.selectedLevel.id === 2
+                    ? [...this.level2Castle.getSolids(), ...this.level2Trials.getSolids()]
+                    : this.solids;
+                for (const solid of activeSolids) {
                     Collision.drawDebugBox(ctx, solid, "#facc15");
                 }
             }

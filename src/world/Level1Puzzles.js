@@ -77,6 +77,10 @@ export class Level1Puzzles {
 
         // Final Exit
         if (this.seqA.activated && this.seqB.activated && this._isNear(kBox, this.exitDoor)) {
+            if (!this.switch1.activated || !this.plate.activated) {
+                this.hintText = "Activate the switch and pressure plate before exiting!";
+                return;
+            }
             if (!combatCleared) {
                 this.hintText = "Defeat the Training Guard before exiting!";
                 return;
