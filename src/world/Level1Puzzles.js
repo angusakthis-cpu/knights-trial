@@ -154,17 +154,6 @@ export class Level1Puzzles {
             }
         }
 
-        // Objective & instruction HUD
-        DrawUtils.drawText(ctx, `Puzzles: ${this.getCompletedCount()}/3`, 940, 28, {
-            color: PALETTE.ACCENT_GOLD,
-            font: "bold 15px system-ui, sans-serif",
-            align: "right",
-        });
-        DrawUtils.drawText(ctx, this.hintText, 480, 56, {
-            color: PALETTE.TEXT_PRIMARY,
-            font: "14px system-ui, sans-serif",
-            align: "center",
-        });
     }
 
     _renderSwitch(ctx, sw, label) {

@@ -14,6 +14,53 @@
         <div class="stage-frame">
             <canvas id="game-canvas"></canvas>
 
+            <section id="game-hud" class="game-hud hidden" aria-label="Game information">
+                <section class="hud-panel hud-vitals" aria-label="Player status">
+                    <div class="hud-health">
+                        <div class="hud-panel-heading">
+                            <span>VITALS</span>
+                            <strong id="hud-health-value">100 / 100</strong>
+                        </div>
+                        <div
+                            id="hud-health-track"
+                            class="hud-health-track"
+                            role="progressbar"
+                            aria-label="Player health"
+                            aria-valuemin="0"
+                            aria-valuemax="100"
+                            aria-valuenow="100"
+                        >
+                            <div id="hud-health-fill" class="hud-health-fill"></div>
+                        </div>
+                        <span id="hud-low-health" class="hud-warning-label hidden">LOW HEALTH</span>
+                    </div>
+                    <div class="hud-score">
+                        <span>SCORE</span>
+                        <strong id="hud-score-value">0</strong>
+                    </div>
+                </section>
+
+                <section class="hud-panel hud-level" aria-label="Current level">
+                    <span class="hud-panel-label">CURRENT TRIAL</span>
+                    <strong id="hud-level-value">LEVEL I — COURTYARD OF ASHES</strong>
+                </section>
+
+                <section id="hud-timer-panel" class="hud-panel hud-timer hidden" aria-label="Level timer">
+                    <span class="hud-panel-label">TIME REMAINING</span>
+                    <strong id="hud-timer-value">03:00</strong>
+                    <span id="hud-low-time" class="hud-warning-label hidden">TIME RUNNING LOW</span>
+                </section>
+
+                <section class="hud-panel hud-objectives" aria-label="Trial objectives">
+                    <div class="hud-objective-summary">
+                        <span>COMBAT <strong id="hud-combat-value">0 / 1</strong></span>
+                        <span>PUZZLES <strong id="hud-puzzle-value">0 / 3</strong></span>
+                        <strong id="hud-objective-state" class="hud-objective-state">OBJECTIVES IN PROGRESS</strong>
+                    </div>
+                    <p id="hud-objective-message" class="hud-objective-message" aria-live="polite"></p>
+                </section>
+            </section>
+
             <div id="ui-overlay" class="ui-overlay">
                 <section id="landing-screen" class="landing-screen" aria-label="Main Menu">
                     <div class="vignette-glow" aria-hidden="true"></div>

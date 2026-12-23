@@ -49,6 +49,7 @@ export const ENEMY_TYPES = Object.freeze({
     CASTLE_DUELIST: {
         name: "Castle Duelist",
         maxHp: 75,
+        scoreValue: 100,
         speed: 72,
         damage: 14,
         attackCooldown: 1.8,
@@ -67,6 +68,7 @@ export const ENEMY_TYPES = Object.freeze({
     CASTLE_BRUTE: {
         name: "Castle Brute",
         maxHp: 105,
+        scoreValue: 150,
         speed: 48,
         damage: 21,
         attackCooldown: 2.45,

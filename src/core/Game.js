@@ -35,6 +35,9 @@ export class Game {
         this.level2Timer = new CountdownTimer(GAME_CONFIG.LEVEL2_TIMER_SECONDS);
         this.gameOverReason = null;
         this.onStateChange = null;
+        this.onHudUpdate = null;
+        this.rewardedScoreEvents = new Set();
+        this.completedPuzzleObjectives = new Set();
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
         this.level2Castle = new Level2Castle();
@@ -90,6 +93,7 @@ export class Game {
      */
     startGame() {
         this.gameOverReason = null;
+        this.completedPuzzleObjectives.clear();
         this.knight.hp = this.knight.maxHp;
         this.knight.x = 90;
         this.knight.y = this.knight.groundY;
@@ -125,6 +129,7 @@ export class Game {
         const levelId = this.selectedLevel.id;
         if (levelId === 2) {
             this.enemies = this.level2Trials.createWave(1);
+            this._assignEnemyRewardIds(levelId, 1);
             return;
         }
 
@@ -134,6 +139,101 @@ export class Game {
         }
         if (levelId >= 3) {
             this.enemies.push(new Enemy(820, 430, ENEMY_TYPES.DARK_WARRIOR, 120));
+        }
+        this._assignEnemyRewardIds(levelId, 0);
+    }
+
+    _assignEnemyRewardIds(levelId, wave) {
+        this.enemies.forEach((enemy, index) => {
+            enemy.scoreRewardId = `level-${levelId}-wave-${wave}-enemy-${index}`;
+        });
+    }
+
+    _awardScore(eventId, points) {
+        if (!eventId || this.rewardedScoreEvents.has(eventId)) return false;
+        this.rewardedScoreEvents.add(eventId);
+        this.progression.addScore(points);
+        return true;
+    }
+
+    _awardCompletedPuzzleObjectives() {
+        if (this.selectedLevel.id === 1) {
+            const puzzles = this.level1Puzzles;
+            if (puzzles.switch1.activated) this._completePuzzleObjective("level-1-puzzle-switch");
+            if (puzzles.plate.activated) this._completePuzzleObjective("level-1-puzzle-plate");
+            if (puzzles.seqA.activated && puzzles.seqB.activated) {
+                this._completePuzzleObjective("level-1-puzzle-runes");
+            }
+        } else if (this.selectedLevel.id === 2) {
+            const trials = this.level2Trials;
+            if (trials.switchA.activated) this._completePuzzleObjective("level-2-puzzle-switch-a");
+            if (trials.plateA.activated) this._completePuzzleObjective("level-2-puzzle-plate-a");
+            if (trials.switchB.activated) this._completePuzzleObjective("level-2-puzzle-switch-b");
+            if (trials.plateB.activated) this._completePuzzleObjective("level-2-puzzle-plate-b");
+        }
+    }
+
+    _completePuzzleObjective(eventId) {
+        this.completedPuzzleObjectives.add(eventId);
+        this._awardScore(eventId, 50);
+    }
+
+    getHudSnapshot() {
+        const levelId = this.selectedLevel.id;
+        let combatCompleted = 0;
+        let combatTotal = 1;
+        let puzzleCompleted = 0;
+        let puzzleTotal = 0;
+        let objectiveMessage = "";
+
+        if (levelId === 1) {
+            combatCompleted = this.enemies.length === 0 ? 1 : 0;
+            puzzleCompleted = this._getPuzzleRewardCount(levelId);
+            puzzleTotal = 3;
+            objectiveMessage = this.level1Puzzles.hintText;
+        } else if (levelId === 2) {
+            const trials = this.level2Trials;
+            combatCompleted = Number(trials.waveOneCleared) + Number(trials.waveTwoCleared);
+            combatTotal = 2;
+            puzzleCompleted = this._getPuzzleRewardCount(levelId);
+            puzzleTotal = 4;
+            objectiveMessage = trials.message;
+        } else {
+            combatTotal = levelId;
+            combatCompleted = Math.max(0, combatTotal - this.enemies.filter((enemy) => enemy.isAlive).length);
+        }
+
+        return {
+            state: this.state,
+            health: this.knight.hp,
+            maxHealth: this.knight.maxHp,
+            score: this.progression.score,
+            levelNumber: levelId,
+            levelRoman: this.selectedLevel.roman,
+            levelName: this.selectedLevel.name,
+            timerText: levelId === 2 ? this.level2Timer.format() : null,
+            timerRemaining: levelId === 2 ? this.level2Timer.remainingSeconds : null,
+            combatCompleted,
+            combatTotal,
+            puzzleCompleted,
+            puzzleTotal,
+            objectivesComplete: combatCompleted >= combatTotal && puzzleCompleted >= puzzleTotal,
+            objectiveMessage,
+        };
+    }
+
+    _getPuzzleRewardCount(levelId) {
+        const prefix = `level-${levelId}-puzzle-`;
+        let count = 0;
+        for (const eventId of this.completedPuzzleObjectives) {
+            if (eventId.startsWith(prefix)) count++;
+        }
+        return count;
+    }
+
+    _notifyHudUpdate() {
+        if (typeof this.onHudUpdate === "function") {
+            this.onHudUpdate(this.getHudSnapshot());
         }
     }
 
@@ -163,6 +263,7 @@ export class Game {
         if (typeof this.onStateChange === "function") {
             this.onStateChange(nextState);
         }
+        this._notifyHudUpdate();
     }
 
     _configureCanvas() {
@@ -202,20 +303,24 @@ export class Game {
                 this.level1Puzzles.handleInteract(this.knight, combatCleared, () => {
                     this.completeCurrentLevel();
                 });
+                this._awardCompletedPuzzleObjectives();
             } else if (event.code === "KeyE" && this.selectedLevel.id === 2) {
                 const result = this.level2Trials.handleInteract(this.knight);
                 if (result.spawnWave) {
                     this.enemies = this.level2Trials.createWave(result.spawnWave);
+                    this._assignEnemyRewardIds(this.selectedLevel.id, result.spawnWave);
                 }
                 if (result.completed) {
                     this.completeCurrentLevel();
                 }
+                this._awardCompletedPuzzleObjectives();
             } else if (event.code === "KeyB") {
                 this.debugCollisions = !this.debugCollisions;
             }
         } else if (this.state === GAME_STATES.PAUSED && (event.code === "Escape" || event.code === "KeyP")) {
             this._setState(GAME_STATES.PLAYING);
         }
+        this._notifyHudUpdate();
     }
 
     _handleKeyUp(event) {
@@ -295,6 +400,7 @@ export class Game {
             if (this.selectedLevel.id === 1) {
                 this.level1Puzzles.update(dt, this.knight, GAME_CONFIG.WIDTH);
                 activeSolids = [...this.solids, ...this.level1Puzzles.getActiveSolids()];
+                this._awardCompletedPuzzleObjectives();
             }
             if (this.selectedLevel.id === 2) {
                 const platform = this.level2Castle.movingPlatform;
@@ -317,7 +423,12 @@ export class Game {
 
                 if (enemy.isAlive && attackBox && !this.knight.hasHitThisSwing && Collision.intersects(attackBox, enemy.getBounds())) {
                     this.knight.hasHitThisSwing = true;
-                    enemy.takeDamage(20);
+                    if (enemy.takeDamage(20) && enemy.state === "DEFEATED") {
+                        this._awardScore(
+                            enemy.scoreRewardId,
+                            typeof enemy.type.scoreValue === "number" ? enemy.type.scoreValue : 100
+                        );
+                    }
                 }
 
                 if (enemy.readyForRemoval) {
@@ -330,6 +441,7 @@ export class Game {
                     this.level2Trials.markWaveCleared();
                 }
                 this.level2Trials.update(dt, this.knight);
+                this._awardCompletedPuzzleObjectives();
             }
 
             if (this.enemies.length === 0 && this.selectedLevel.id !== 2) {
@@ -340,6 +452,7 @@ export class Game {
                 this._setState(GAME_STATES.GAME_OVER);
             }
         }
+        this._notifyHudUpdate();
     }
 
     /**
@@ -386,15 +499,7 @@ export class Game {
 
         if (this.state === GAME_STATES.TITLE) {
             this._renderCenteredText(ctx, WIDTH, HEIGHT, GAME_CONFIG.TITLE, "Press SPACE or ENTER to begin");
-        } else if (this.state === GAME_STATES.PLAYING) {
-            const levelLabel = `${this.selectedLevel.roman}. ${this.selectedLevel.name}`;
-            DrawUtils.drawText(ctx, `${levelLabel}  |  HP: ${this.knight.hp}/${this.knight.maxHp}`, 20, 28, {
-                color: PALETTE.ACCENT_GOLD,
-                font: "bold 16px system-ui, sans-serif",
-            });
-            this._renderCountdownHud(ctx);
         } else if (this.state === GAME_STATES.PAUSED) {
-            this._renderCountdownHud(ctx);
             this._renderCenteredText(ctx, WIDTH, HEIGHT, "Paused", "Press ESC or P to resume");
         } else if (this.state === GAME_STATES.GAME_OVER) {
             if (this.gameOverReason === "timeout") {
@@ -403,19 +508,6 @@ export class Game {
                 this._renderCenteredText(ctx, WIDTH, HEIGHT, "Fallen in Trial", "Press SPACE or ENTER to retry");
             }
         }
-    }
-
-    _renderCountdownHud(ctx) {
-        if (this.selectedLevel.id !== 2) return;
-
-        const isLow = this.level2Timer.remainingSeconds <= GAME_CONFIG.LEVEL2_TIMER_WARNING_SECONDS;
-        const label = isLow ? "LOW TIME" : "TIME";
-        const color = isLow ? PALETTE.ACCENT_CRIMSON : PALETTE.ACCENT_GOLD;
-        DrawUtils.drawText(ctx, `${label}  ${this.level2Timer.format()}`, GAME_CONFIG.WIDTH - 20, 28, {
-            color,
-            font: "bold 16px system-ui, sans-serif",
-            align: "right",
-        });
     }
 
     _renderBackgroundGrid(ctx, width, height) {

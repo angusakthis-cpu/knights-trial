@@ -1,4 +1,4 @@
-import { GAME_STATES, LEVELS } from "./config/constants.js";
+import { GAME_CONFIG, GAME_STATES, LEVELS } from "./config/constants.js";
 import { Game } from "./core/Game.js";
 
 /**
@@ -57,6 +57,7 @@ function setupLevelSelection(game) {
  */
 function setupUI(game) {
     const landingScreen = document.getElementById("landing-screen");
+    const gameHud = document.getElementById("game-hud");
     const victoryScreen = document.getElementById("victory-screen");
     const victoryScore = document.getElementById("victory-score");
     const victoryTitle = document.getElementById("victory-title");
@@ -69,9 +70,109 @@ function setupUI(game) {
     const howToPlayBtn = document.getElementById("btn-how-to-play");
     const modal = document.getElementById("how-to-play-modal");
     const closeModalBtn = document.getElementById("btn-close-modal");
+    const health = document.getElementById("hud-health-value");
+    const healthTrack = document.getElementById("hud-health-track");
+    const healthFill = document.getElementById("hud-health-fill");
+    const healthPanel = document.querySelector(".hud-health");
+    const lowHealth = document.getElementById("hud-low-health");
+    const score = document.getElementById("hud-score-value");
+    const level = document.getElementById("hud-level-value");
+    const timerPanel = document.getElementById("hud-timer-panel");
+    const timer = document.getElementById("hud-timer-value");
+    const lowTime = document.getElementById("hud-low-time");
+    const combat = document.getElementById("hud-combat-value");
+    const puzzles = document.getElementById("hud-puzzle-value");
+    const objectiveState = document.getElementById("hud-objective-state");
+    const objectiveMessage = document.getElementById("hud-objective-message");
+    let previousHealth = null;
+    let damageFlashTimeout = null;
+
+    const setText = (element, value) => {
+        if (element && element.textContent !== value) element.textContent = value;
+    };
+    const setClass = (element, className, enabled) => {
+        if (element && element.classList.contains(className) !== enabled) {
+            element.classList.toggle(className, enabled);
+        }
+    };
+
+    const renderHud = (snapshot) => {
+        if (!gameHud || !snapshot) return;
+
+        const isVisible = [
+            GAME_STATES.PLAYING,
+            GAME_STATES.PAUSED,
+            GAME_STATES.GAME_OVER,
+        ].includes(snapshot.state);
+        setClass(gameHud, "hidden", !isVisible);
+        if (gameHud.dataset.state !== snapshot.state.toLowerCase()) {
+            gameHud.dataset.state = snapshot.state.toLowerCase();
+        }
+
+        const healthPercent = Math.max(0, Math.min(100, (snapshot.health / snapshot.maxHealth) * 100));
+        setText(health, `${snapshot.health} / ${snapshot.maxHealth}`);
+        if (healthFill && healthFill.style.width !== `${healthPercent}%`) {
+            healthFill.style.width = `${healthPercent}%`;
+        }
+        if (healthTrack) {
+            if (healthTrack.getAttribute("aria-valuemax") !== String(snapshot.maxHealth)) {
+                healthTrack.setAttribute("aria-valuemax", String(snapshot.maxHealth));
+            }
+            if (healthTrack.getAttribute("aria-valuenow") !== String(snapshot.health)) {
+                healthTrack.setAttribute("aria-valuenow", String(snapshot.health));
+            }
+        }
+
+        const isLowHealth = healthPercent <= 30;
+        setClass(healthPanel, "low", isLowHealth);
+        setClass(lowHealth, "hidden", !isLowHealth);
+        if (previousHealth !== null && snapshot.health < previousHealth && gameHud) {
+            gameHud.classList.remove("damage-flash");
+            gameHud.classList.add("damage-flash");
+            if (damageFlashTimeout !== null) window.clearTimeout(damageFlashTimeout);
+            damageFlashTimeout = window.setTimeout(() => {
+                gameHud.classList.remove("damage-flash");
+                damageFlashTimeout = null;
+            }, 320);
+        }
+        previousHealth = snapshot.health;
+
+        setText(score, String(snapshot.score));
+        setText(level, `LEVEL ${snapshot.levelRoman} · ${snapshot.levelName}`);
+        if (timerPanel && timer) {
+            const hasTimer = snapshot.timerText !== null;
+            setClass(timerPanel, "hidden", !hasTimer);
+            setClass(
+                timerPanel,
+                "warning",
+                hasTimer && snapshot.timerRemaining <= GAME_CONFIG.LEVEL2_TIMER_WARNING_SECONDS
+            );
+            setText(timer, snapshot.timerText || "");
+        }
+        if (lowTime) {
+            setClass(
+                lowTime,
+                "hidden",
+                snapshot.timerRemaining === null ||
+                    snapshot.timerRemaining > GAME_CONFIG.LEVEL2_TIMER_WARNING_SECONDS
+            );
+        }
+
+        setText(combat, `${snapshot.combatCompleted} / ${snapshot.combatTotal}`);
+        setText(puzzles, `${snapshot.puzzleCompleted} / ${snapshot.puzzleTotal}`);
+        if (objectiveState) {
+            setText(
+                objectiveState,
+                snapshot.objectivesComplete ? "ALL OBJECTIVES COMPLETE" : "OBJECTIVES IN PROGRESS"
+            );
+            setClass(objectiveState, "complete", snapshot.objectivesComplete);
+        }
+        setText(objectiveMessage, snapshot.objectiveMessage);
+    };
 
     setupLevelSelection(game);
 
+    game.onHudUpdate = renderHud;
     game.onStateChange = (state) => {
         if (landingScreen) {
             landingScreen.classList.toggle("hidden", state !== GAME_STATES.TITLE);
@@ -96,6 +197,7 @@ function setupUI(game) {
                 if (continueLevel2Btn) continueLevel2Btn.hidden = isLevel2;
             }
         }
+        renderHud(game.getHudSnapshot());
     };
 
     if (continueLevel2Btn) {

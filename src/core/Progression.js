@@ -53,6 +53,16 @@ export class Progression {
         return this.completedLevels.includes(levelId);
     }
 
+    addScore(points) {
+        if (!Number.isSafeInteger(points) || points < 0) {
+            throw new RangeError("Score points must be a non-negative safe integer.");
+        }
+        if (points === 0) return;
+
+        this.score += points;
+        this.save();
+    }
+
     /**
      * Record level completion, award points once, and unlock the next level.
      * @returns {{ newlyCompleted: boolean, unlockedNext: boolean }}

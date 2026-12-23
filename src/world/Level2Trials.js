@@ -207,28 +207,6 @@ export class Level2Trials {
             }
         }
 
-        const objectiveText = [
-            `A ${this.switchA.activated ? "[x]" : "[ ]"}`,
-            `Guard I ${this.waveOneCleared ? "[x]" : "[ ]"}`,
-            `Plate I ${this.plateA.activated ? "[x]" : "[ ]"}`,
-            `B ${this.switchB.activated ? "[x]" : "[ ]"}`,
-            `Guards II ${this.waveTwoCleared ? "[x]" : "[ ]"}`,
-            `Plate II ${this.plateB.activated ? "[x]" : "[ ]"}`,
-        ].join("   ");
-
-        DrawUtils.drawText(ctx, `CASTLE OBJECTIVES ${this.getCompletedCount()}/6`, 20, 52, {
-            color: PALETTE.ACCENT_GOLD,
-            font: "bold 13px system-ui, sans-serif",
-        });
-        DrawUtils.drawText(ctx, objectiveText, 20, 71, {
-            color: PALETTE.TEXT_PRIMARY,
-            font: "12px system-ui, sans-serif",
-        });
-        DrawUtils.drawText(ctx, this.message, 480, 92, {
-            color: this.completed ? "#4ade80" : PALETTE.TEXT_PRIMARY,
-            font: "bold 13px system-ui, sans-serif",
-            align: "center",
-        });
     }
 
     _renderSwitch(ctx, sw, label) {
