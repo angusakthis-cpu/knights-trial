@@ -9,6 +9,8 @@ export const GAME_CONFIG = Object.freeze({
     HEIGHT: 540,
     TARGET_FPS: 60,
     MAX_DELTA_TIME: 0.05, // Clamp dt to 50ms to prevent physics spikes
+    LEVEL2_TIMER_SECONDS: 180,
+    LEVEL2_TIMER_WARNING_SECONDS: 30,
 });
 
 export const GAME_STATES = Object.freeze({

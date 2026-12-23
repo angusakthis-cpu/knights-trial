@@ -1,5 +1,6 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS, PALETTE } from "../config/constants.js";
 import { Progression } from "./Progression.js";
+import { CountdownTimer } from "./CountdownTimer.js";
 import { Camera } from "../engine/Camera.js";
 import { Collision } from "../engine/Collision.js";
 import { DrawUtils } from "../engine/DrawUtils.js";
@@ -30,6 +31,8 @@ export class Game {
         this.state = GAME_STATES.BOOT;
         this.progression = new Progression();
         this.selectedLevel = LEVELS[0];
+        this.level2Timer = new CountdownTimer(GAME_CONFIG.LEVEL2_TIMER_SECONDS);
+        this.gameOverReason = null;
         this.onStateChange = null;
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
@@ -84,6 +87,7 @@ export class Game {
      * Transition into active gameplay.
      */
     startGame() {
+        this.gameOverReason = null;
         this.knight.hp = this.knight.maxHp;
         this.knight.x = 90;
         this.knight.y = this.knight.groundY;
@@ -96,9 +100,13 @@ export class Game {
         this.knight.swingParticles = [];
         this.knight.setState("IDLE");
         if (this.selectedLevel.id === 1) {
+            this.level2Timer.stop();
             this.level1Puzzles.reset();
         } else if (this.selectedLevel.id === 2) {
+            this.level2Timer.start();
             this.level2Castle.reset();
+        } else {
+            this.level2Timer.stop();
         }
         this._spawnEnemies();
         this._setState(GAME_STATES.PLAYING);
@@ -129,7 +137,21 @@ export class Game {
     }
 
     _setState(nextState) {
+        const previousState = this.state;
         this.state = nextState;
+        if (this.selectedLevel.id === 2) {
+            if (nextState === GAME_STATES.PAUSED) {
+                this.level2Timer.pause();
+            } else if (nextState === GAME_STATES.PLAYING && previousState === GAME_STATES.PAUSED) {
+                this.level2Timer.resume();
+            } else if (
+                nextState === GAME_STATES.TITLE ||
+                nextState === GAME_STATES.VICTORY ||
+                nextState === GAME_STATES.GAME_OVER
+            ) {
+                this.level2Timer.stop();
+            }
+        }
         if (typeof this.onStateChange === "function") {
             this.onStateChange(nextState);
         }
@@ -201,6 +223,7 @@ export class Game {
 
     destroy() {
         this.stop();
+        this.level2Timer.stop();
         window.removeEventListener("keydown", this._handleKeyDown);
         window.removeEventListener("keyup", this._handleKeyUp);
         window.removeEventListener("resize", this._handleResize);
@@ -225,6 +248,15 @@ export class Game {
      */
     update(dt) {
         this.elapsed += dt;
+        if (
+            this.selectedLevel.id === 2 &&
+            this.state === GAME_STATES.PLAYING &&
+            this.level2Timer.update(dt)
+        ) {
+            this.gameOverReason = "timeout";
+            this._setState(GAME_STATES.GAME_OVER);
+        }
+
         if (this.selectedLevel.id === 2 && this.state !== GAME_STATES.TITLE) {
             this.level2Castle.update(dt, this.state === GAME_STATES.PLAYING ? this.knight : null);
         } else {
@@ -276,6 +308,7 @@ export class Game {
                 this.knight.triggerVictory();
             }
             if (this.knight.hp <= 0) {
+                this.gameOverReason = "defeated";
                 this._setState(GAME_STATES.GAME_OVER);
             }
         }
@@ -329,11 +362,30 @@ export class Game {
                 color: PALETTE.ACCENT_GOLD,
                 font: "bold 16px system-ui, sans-serif",
             });
+            this._renderCountdownHud(ctx);
         } else if (this.state === GAME_STATES.PAUSED) {
+            this._renderCountdownHud(ctx);
             this._renderCenteredText(ctx, WIDTH, HEIGHT, "Paused", "Press ESC or P to resume");
         } else if (this.state === GAME_STATES.GAME_OVER) {
-            this._renderCenteredText(ctx, WIDTH, HEIGHT, "Fallen in Trial", "Press SPACE or ENTER to retry");
+            if (this.gameOverReason === "timeout") {
+                this._renderCenteredText(ctx, WIDTH, HEIGHT, "Time Expired", "Level 2 failed - Press SPACE or ENTER to retry");
+            } else {
+                this._renderCenteredText(ctx, WIDTH, HEIGHT, "Fallen in Trial", "Press SPACE or ENTER to retry");
+            }
         }
+    }
+
+    _renderCountdownHud(ctx) {
+        if (this.selectedLevel.id !== 2) return;
+
+        const isLow = this.level2Timer.remainingSeconds <= GAME_CONFIG.LEVEL2_TIMER_WARNING_SECONDS;
+        const label = isLow ? "LOW TIME" : "TIME";
+        const color = isLow ? PALETTE.ACCENT_CRIMSON : PALETTE.ACCENT_GOLD;
+        DrawUtils.drawText(ctx, `${label}  ${this.level2Timer.format()}`, GAME_CONFIG.WIDTH - 20, 28, {
+            color,
+            font: "bold 16px system-ui, sans-serif",
+            align: "right",
+        });
     }
 
     _renderBackgroundGrid(ctx, width, height) {
