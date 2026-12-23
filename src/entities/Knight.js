@@ -7,6 +7,8 @@ export const KNIGHT_STATES = Object.freeze({
     RUN: "RUN",
     ATTACK: "ATTACK",
     SHIELD: "SHIELD",
+    JUMP: "JUMP",
+    LAND: "LAND",
     DAMAGE: "DAMAGE",
     VICTORY: "VICTORY",
 });
@@ -39,6 +41,7 @@ export class Knight {
         this.attackCooldownTimer = 0;
         this.hasHitThisSwing = false;
         this.damageDuration = 0.32;
+        this.landingDuration = 0.18;
         this.invulnTimer = 0;
 
         this.maxHp = 100;
@@ -148,48 +151,23 @@ export class Knight {
      * @param {number} worldWidth
      */
     update(dt, keys, worldWidth, solids = []) {
-        this.animTime += dt;
-        this.stateTimer += dt;
-        if (this.invulnTimer > 0) {
-            this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-        }
-        if (this.attackCooldownTimer > 0) {
-            this.attackCooldownTimer = Math.max(0, this.attackCooldownTimer - dt);
-        }
+        this.updateAnimation(dt);
+        const wasGrounded = this.isGrounded;
 
-        for (let i = this.swingParticles.length - 1; i >= 0; i--) {
-            const p = this.swingParticles[i];
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
-            p.life -= dt;
-            if (p.life <= 0) {
-                this.swingParticles.splice(i, 1);
-            }
-        }
-
-        if (this.state === KNIGHT_STATES.ATTACK) {
-            if (this.stateTimer >= this.attackDuration) {
-                this.setState(KNIGHT_STATES.IDLE);
-            }
+        if (this.state === KNIGHT_STATES.ATTACK && this.stateTimer >= this.attackDuration) {
+            this.setState(KNIGHT_STATES.IDLE);
+        } else if (this.state === KNIGHT_STATES.DAMAGE && this.stateTimer >= this.damageDuration) {
+            this.setState(KNIGHT_STATES.IDLE);
+        } else if (this.state === KNIGHT_STATES.VICTORY) {
             return;
         }
 
-        if (this.state === KNIGHT_STATES.DAMAGE) {
-            if (this.stateTimer >= this.damageDuration) {
-                this.setState(KNIGHT_STATES.IDLE);
-            }
-            return;
-        }
-
-        if (this.state === KNIGHT_STATES.VICTORY) {
-            return;
-        }
-
-        const moveLeft = keys.has("ArrowLeft") || keys.has("KeyA");
-        const moveRight = keys.has("ArrowRight") || keys.has("KeyD");
-        const jumpPressed = keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space");
+        const actionLocked = this.state === KNIGHT_STATES.ATTACK || this.state === KNIGHT_STATES.DAMAGE;
+        const moveLeft = !actionLocked && (keys.has("ArrowLeft") || keys.has("KeyA"));
+        const moveRight = !actionLocked && (keys.has("ArrowRight") || keys.has("KeyD"));
+        const jumpPressed = !actionLocked && (keys.has("ArrowUp") || keys.has("KeyW") || keys.has("Space"));
         const isRunning = keys.has("ShiftLeft") || keys.has("ShiftRight");
-        const blockPressed = keys.has("KeyK");
+        const blockPressed = !actionLocked && keys.has("KeyK");
 
         if (blockPressed && !this.isBlocking) {
             this._emitCombatEvent("shield");
@@ -225,9 +203,9 @@ export class Knight {
         if (jumpPressed && this.isGrounded) {
             this.vy = this.jumpVelocity;
             this.isGrounded = false;
+            this.setState(KNIGHT_STATES.JUMP);
         }
 
-        // 1. Horizontal movement & collision resolution
         this.x += this.vx * dt;
         if (this.x < 40) {
             this.x = 40;
@@ -240,7 +218,6 @@ export class Knight {
             Collision.resolveHorizontal(this, solid);
         }
 
-        // 2. Vertical movement (gravity) & collision resolution
         this.vy += this.gravity * dt;
         this.y += this.vy * dt;
         this.isGrounded = false;
@@ -249,19 +226,51 @@ export class Knight {
             Collision.resolveVertical(this, solid);
         }
 
-        // Ground plane detection
         if (this.y >= this.groundY) {
             this.y = this.groundY;
             this.vy = 0;
             this.isGrounded = true;
         }
 
-        if (this.isBlocking) {
-            this.setState(KNIGHT_STATES.SHIELD);
-        } else if (Math.abs(this.vx) > 10) {
-            this.setState(isRunning ? KNIGHT_STATES.RUN : KNIGHT_STATES.WALK);
-        } else {
-            this.setState(KNIGHT_STATES.IDLE);
+        const landed = !wasGrounded && this.isGrounded;
+        if (landed && !actionLocked) {
+            this.setState(KNIGHT_STATES.LAND);
+            this._emitCombatEvent("land");
+        }
+
+        if (!actionLocked) {
+            if (!this.isGrounded) {
+                this.setState(KNIGHT_STATES.JUMP);
+            } else if (landed || (this.state === KNIGHT_STATES.LAND && this.stateTimer < this.landingDuration)) {
+                // Preserve the short landing pose while movement resumes.
+            } else if (this.isBlocking) {
+                this.setState(KNIGHT_STATES.SHIELD);
+            } else if (Math.abs(this.vx) > 10) {
+                this.setState(isRunning ? KNIGHT_STATES.RUN : KNIGHT_STATES.WALK);
+            } else {
+                this.setState(KNIGHT_STATES.IDLE);
+            }
+        }
+    }
+
+    updateAnimation(dt) {
+        this.animTime += dt;
+        this.stateTimer += dt;
+        if (this.invulnTimer > 0) {
+            this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+        }
+        if (this.attackCooldownTimer > 0) {
+            this.attackCooldownTimer = Math.max(0, this.attackCooldownTimer - dt);
+        }
+
+        for (let i = this.swingParticles.length - 1; i >= 0; i--) {
+            const p = this.swingParticles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+                this.swingParticles.splice(i, 1);
+            }
         }
     }
 
@@ -292,8 +301,11 @@ export class Knight {
         this._renderSword(ctx, pose);
         this._renderShield(ctx, pose);
 
-        if (this.state === KNIGHT_STATES.DAMAGE) {
-            ctx.fillStyle = "rgba(217, 74, 86, 0.35)";
+        if (this.state === KNIGHT_STATES.DAMAGE || this.invulnTimer > 0) {
+            const flash = this.state === KNIGHT_STATES.DAMAGE
+                ? 0.16 + 0.12 * Math.max(0, Math.sin(this.animTime * 28))
+                : 0.1;
+            ctx.fillStyle = `rgba(217, 74, 86, ${flash.toFixed(2)})`;
             ctx.fillRect(-20, -68, 40, 68);
         }
 
@@ -313,49 +325,89 @@ export class Knight {
             bodyY: 0,
             bodyTilt: 0,
             legSwing: 0,
+            frontLegY: 0,
+            backLegY: 0,
             capeWave: Math.sin(t * 3) * 3,
             swordAngle: -0.25,
             swordSlashArc: 0,
             shieldX: -12,
             shieldY: -36,
+            shieldActive: false,
         };
 
         switch (this.state) {
             case KNIGHT_STATES.IDLE:
-                pose.bodyY = Math.sin(t * 2.5) * 1.5;
+                pose.bodyY = -1 + Math.sin(t * 2.2) * 1.2;
+                pose.bodyTilt = Math.sin(t * 1.1) * 0.018;
+                pose.capeWave = Math.sin(t * 2.4) * 4;
                 break;
             case KNIGHT_STATES.WALK:
                 pose.bodyY = Math.abs(Math.sin(t * 7)) * -3;
                 pose.legSwing = Math.sin(t * 7) * 7;
+                pose.frontLegY = Math.max(0, Math.sin(t * 7)) * -3;
+                pose.backLegY = Math.max(0, Math.sin(t * 7 + Math.PI)) * -3;
                 pose.swordAngle = -0.25 + Math.sin(t * 7) * 0.12;
                 break;
             case KNIGHT_STATES.RUN:
-                pose.bodyY = Math.abs(Math.sin(t * 12)) * -5;
+                pose.bodyY = Math.abs(Math.sin(t * 12)) * -4;
                 pose.bodyTilt = 0.14;
                 pose.legSwing = Math.sin(t * 12) * 11;
+                pose.frontLegY = Math.max(0, Math.sin(t * 12)) * -6;
+                pose.backLegY = Math.max(0, Math.sin(t * 12 + Math.PI)) * -6;
                 pose.capeWave = -8 + Math.sin(t * 12) * 4;
                 pose.swordAngle = -0.6;
                 break;
-            case KNIGHT_STATES.ATTACK: {
-                const p = Math.min(this.stateTimer / this.attackDuration, 1);
-                pose.bodyTilt = 0.12 * Math.sin(p * Math.PI);
-                pose.swordAngle = -1.6 + p * 2.6;
-                pose.swordSlashArc = Math.sin(p * Math.PI);
+            case KNIGHT_STATES.JUMP:
+                pose.bodyY = -3;
+                pose.bodyTilt = Math.max(-0.1, Math.min(0.1, -this.vy / 900));
+                pose.legSwing = -4;
+                pose.frontLegY = -5;
+                pose.backLegY = -1;
+                pose.shieldX = 3;
+                pose.shieldY = -41;
+                pose.swordAngle = -0.75;
+                pose.capeWave = -7 + Math.sin(t * 5) * 2;
+                break;
+            case KNIGHT_STATES.LAND: {
+                const compression = Math.max(0, 1 - this.stateTimer / this.landingDuration);
+                pose.bodyY = compression * 4;
+                pose.bodyTilt = compression * 0.08;
+                pose.legSwing = compression * -3;
+                pose.frontLegY = compression * 2;
+                pose.backLegY = compression * 2;
+                pose.shieldY = -34;
                 break;
             }
-            case KNIGHT_STATES.SHIELD:
-                pose.shieldX = 10;
-                pose.shieldY = -38;
-                pose.swordAngle = -0.1;
+            case KNIGHT_STATES.ATTACK: {
+                const p = Math.max(0, Math.min(this.stateTimer / this.attackDuration, 1));
+                pose.bodyTilt = 0.1 * Math.sin(p * Math.PI);
+                pose.bodyY = -Math.sin(p * Math.PI) * 1.5;
+                pose.swordAngle = -1.75 + p * 2.9;
+                pose.swordSlashArc = Math.sin(p * Math.PI) ** 0.7;
+                pose.shieldX = -15;
                 break;
+            }
+            case KNIGHT_STATES.SHIELD: {
+                const brace = Math.sin(Math.min(this.stateTimer, 0.25) * 11) * 1.2;
+                pose.bodyTilt = -0.05;
+                pose.shieldX = 8 + brace;
+                pose.shieldY = -39;
+                pose.swordAngle = -0.1;
+                pose.shieldActive = true;
+                break;
+            }
             case KNIGHT_STATES.DAMAGE:
-                pose.bodyTilt = -0.22;
-                pose.bodyY = -2;
+                pose.bodyTilt = -0.3 * Math.exp(-this.stateTimer * 8);
+                pose.bodyY = -2 * Math.exp(-this.stateTimer * 5);
                 pose.shieldX = -6;
+                pose.capeWave = -5;
                 break;
             case KNIGHT_STATES.VICTORY:
-                pose.bodyY = Math.sin(t * 4) * 2 - 2;
-                pose.swordAngle = -1.45;
+                pose.bodyY = Math.sin(t * 4) * 2 - 3;
+                pose.bodyTilt = Math.sin(t * 2) * 0.035;
+                pose.swordAngle = -1.45 + Math.sin(t * 2) * 0.08;
+                pose.shieldX = 3;
+                pose.shieldY = -42;
                 break;
         }
 
@@ -375,9 +427,9 @@ export class Knight {
     _renderLegs(ctx, pose) {
         ctx.fillStyle = "#4c5470";
         // Back leg
-        ctx.fillRect(-7 - pose.legSwing * 0.6, -20, 7, 20);
+        ctx.fillRect(-7 - pose.legSwing * 0.6, -20 + pose.backLegY, 7, 20);
         // Front leg
-        ctx.fillRect(1 + pose.legSwing * 0.6, -20, 7, 20);
+        ctx.fillRect(1 + pose.legSwing * 0.6, -20 + pose.frontLegY, 7, 20);
     }
 
     _renderTorsoAndArmor(ctx) {
@@ -437,6 +489,10 @@ export class Knight {
     _renderShield(ctx, pose) {
         ctx.save();
         ctx.translate(pose.shieldX, pose.shieldY);
+        if (pose.shieldActive) {
+            ctx.shadowColor = "#7cf2ff";
+            ctx.shadowBlur = 9;
+        }
 
         // Kite shield body
         ctx.fillStyle = "#343b54";
@@ -451,6 +507,15 @@ export class Knight {
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = pose.shieldActive ? "#7cf2ff" : PALETTE.ACCENT_GOLD;
+        ctx.beginPath();
+        ctx.moveTo(0, -6);
+        ctx.lineTo(4, -1);
+        ctx.lineTo(0, 5);
+        ctx.lineTo(-4, -1);
+        ctx.closePath();
+        ctx.fill();
 
         ctx.restore();
     }

@@ -1,4 +1,5 @@
 import { GAME_CONFIG, GAME_STATES, LEVELS } from "./config/constants.js";
+import { AudioManager } from "./core/AudioManager.js";
 import { Game } from "./core/Game.js";
 
 /**
@@ -56,7 +57,7 @@ function setupLevelSelection(game) {
  * Wire UI buttons and state synchronization to the Game instance.
  * @param {Game} game
  */
-function setupUI(game) {
+function setupUI(game, audioManager) {
     const landingScreen = document.getElementById("landing-screen");
     const gameHud = document.getElementById("game-hud");
     const pauseScreen = document.getElementById("pause-screen");
@@ -88,6 +89,9 @@ function setupUI(game) {
     const howToPlayBtn = document.getElementById("btn-how-to-play");
     const modal = document.getElementById("how-to-play-modal");
     const closeModalBtn = document.getElementById("btn-close-modal");
+    const audioToggles = document.querySelectorAll("[data-audio-toggle]");
+    const audioVolumes = document.querySelectorAll("[data-audio-volume]");
+    const audioStatuses = document.querySelectorAll("[data-audio-status]");
     const health = document.getElementById("hud-health-value");
     const healthTrack = document.getElementById("hud-health-track");
     const healthFill = document.getElementById("hud-health-fill");
@@ -113,6 +117,35 @@ function setupUI(game) {
             element.classList.toggle(className, enabled);
         }
     };
+
+    const renderAudioStatus = ({ enabled, volume, message }) => {
+        audioToggles.forEach((button) => {
+            button.textContent = enabled ? "Mute Sound" : "Enable Sound";
+            button.setAttribute("aria-pressed", String(enabled));
+        });
+        audioVolumes.forEach((input) => {
+            if (document.activeElement !== input) input.value = String(volume);
+        });
+        audioStatuses.forEach((status) => {
+            status.textContent = message;
+        });
+    };
+
+    audioManager.onStatusChange = renderAudioStatus;
+    renderAudioStatus({
+        enabled: audioManager.enabled,
+        volume: audioManager.volume,
+        message: audioManager.statusMessage,
+    });
+
+    audioToggles.forEach((button) => {
+        button.addEventListener("click", () => {
+            void audioManager.setEnabled(!audioManager.enabled);
+        });
+    });
+    audioVolumes.forEach((input) => {
+        input.addEventListener("input", () => audioManager.setVolume(Number(input.value)));
+    });
 
     const renderHud = (snapshot) => {
         if (!gameHud || !snapshot) return;
@@ -190,7 +223,9 @@ function setupUI(game) {
     setupLevelSelection(game);
 
     game.onHudUpdate = renderHud;
+    game.onAudioEvent = (eventName) => audioManager.play(eventName);
     game.onStateChange = (state) => {
+        audioManager.handleGameState(state);
         if (landingScreen) {
             landingScreen.classList.toggle("hidden", state !== GAME_STATES.MAIN_MENU);
             if (state === GAME_STATES.MAIN_MENU) {
@@ -366,7 +401,11 @@ function bootstrap() {
     }
 
     const game = new Game(canvas);
-    setupUI(game);
+    const audioManager = new AudioManager();
+    setupUI(game, audioManager);
+    window.addEventListener("pagehide", () => {
+        void audioManager.destroy();
+    }, { once: true });
     game.init();
 }
 

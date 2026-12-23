@@ -321,19 +321,41 @@ export class Enemy {
 
         ctx.scale(this.facing, 1);
 
-        const bob = this.state === ENEMY_STATES.PATROL || this.state === ENEMY_STATES.CHASE
-            ? Math.abs(Math.sin(this.animTime * 8)) * -3
-            : Math.sin(this.animTime * 2.5) * 1;
+        const isMoving = this.state === ENEMY_STATES.PATROL || this.state === ENEMY_STATES.CHASE;
+        const gaitSpeed = this.state === ENEMY_STATES.CHASE ? 12 : 8;
+        const gait = isMoving ? Math.sin(this.animTime * gaitSpeed) : 0;
+        const bob = isMoving
+            ? Math.abs(gait) * -3
+            : Math.sin(this.animTime * 2.2) * 1.2;
+        const attackProgress = this.state === ENEMY_STATES.ATTACK
+            ? Math.min(1, this.stateTimer / (this.type.combatProfile?.active || this.attackDuration))
+            : 0;
+        const bodyTilt = this.state === ENEMY_STATES.WINDUP
+            ? -0.12
+            : this.state === ENEMY_STATES.ATTACK
+                ? 0.1 * Math.sin(attackProgress * Math.PI)
+                : this.state === ENEMY_STATES.RECOVER
+                    ? -0.06
+                    : this.state === ENEMY_STATES.HURT
+                        ? 0.12 * Math.sin(this.stateTimer * 28)
+                        : 0;
         ctx.translate(0, bob);
+        ctx.rotate(bodyTilt);
 
         // Armor & body
-        ctx.fillStyle = this.hitFlash > 0 ? "#ffffff" : this.type.bodyColor;
+        ctx.fillStyle = this.hitFlash > 0
+            ? "#ffffff"
+            : this.state === ENEMY_STATES.HURT
+                ? "#d97b83"
+                : this.type.bodyColor;
         ctx.fillRect(-12, -44, 24, 26);
         ctx.fillRect(-9, -60, 18, 16); // Helmet
 
         // Legs
-        ctx.fillRect(-8, -18, 6, 18);
-        ctx.fillRect(2, -18, 6, 18);
+        const stride = isMoving ? gait * 5 : 0;
+        const brace = this.state === ENEMY_STATES.WINDUP || this.state === ENEMY_STATES.RECOVER ? 2 : 0;
+        ctx.fillRect(-8, -18 + Math.max(0, stride) + brace, 6, 18);
+        ctx.fillRect(2, -18 + Math.max(0, -stride) + brace, 6, 18);
 
         // Trim & glowing eyes
         ctx.fillStyle = this.type.trimColor;
@@ -343,12 +365,23 @@ export class Enemy {
         // Weapon
         ctx.save();
         ctx.translate(10, -34);
-        const swing = this.state === ENEMY_STATES.ATTACK
-            ? -1.4 + (this.stateTimer / this.attackDuration) * 2.5
-            : -0.2;
+        const swing = this.state === ENEMY_STATES.WINDUP
+            ? -1.05
+            : this.state === ENEMY_STATES.ATTACK
+                ? -1.55 + attackProgress * 2.7
+                : this.state === ENEMY_STATES.RECOVER
+                    ? 0.45
+                    : -0.2 + (isMoving ? Math.sin(this.animTime * gaitSpeed) * 0.08 : 0);
         ctx.rotate(swing);
         ctx.fillStyle = "#cfd6ea";
         ctx.fillRect(-2, -28, 4, 28);
+        if (this.state === ENEMY_STATES.ATTACK) {
+            ctx.strokeStyle = `rgba(230, 193, 92, ${(Math.sin(attackProgress * Math.PI) * 0.72).toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 31, -Math.PI * 0.7, -Math.PI * 0.08);
+            ctx.stroke();
+        }
         ctx.restore();
 
         ctx.restore();

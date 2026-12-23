@@ -250,11 +250,24 @@ export class Environment {
         ctx.fillRect(x - 4, y - 14, 8, 20);
         ctx.fillRect(x - 10, y - 18, 20, 6);
 
-        // Flame
+        // Layered flame with a warm core.
+        ctx.save();
+        ctx.translate(x, y - 22);
+        ctx.scale(0.8 + flicker * 0.25, flicker);
+        ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
+        ctx.beginPath();
+        ctx.moveTo(0, 7);
+        ctx.quadraticCurveTo(-9, -2, -1, -14);
+        ctx.quadraticCurveTo(0, -9, 5, -15);
+        ctx.quadraticCurveTo(12, -3, 0, 7);
+        ctx.fill();
         ctx.fillStyle = PALETTE.ACCENT_GOLD;
         ctx.beginPath();
-        ctx.arc(x, y - 22, 5 * flicker, 0, Math.PI * 2);
+        ctx.moveTo(0, 6);
+        ctx.quadraticCurveTo(-5, 0, 0, -8);
+        ctx.quadraticCurveTo(7, 0, 0, 6);
         ctx.fill();
+        ctx.restore();
     }
 
     _renderFogLayer(ctx, band) {

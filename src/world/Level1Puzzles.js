@@ -14,15 +14,16 @@ export class Level1Puzzles {
     }
 
     reset() {
-        this.switch1 = { x: 150, y: 394, width: 22, height: 36, activated: false };
+        this.time = 0;
+        this.switch1 = { x: 150, y: 394, width: 22, height: 36, activated: false, progress: 0 };
         this.gate1 = { x: 280, y: 340, width: 20, height: 90, openProgress: 0 };
 
         this.crate = { x: 360, y: 394, width: 34, height: 36 };
-        this.plate = { x: 470, y: 424, width: 46, height: 6, activated: false };
+        this.plate = { x: 470, y: 424, width: 46, height: 6, activated: false, progress: 0 };
         this.door2 = { x: 560, y: 340, width: 20, height: 90, openProgress: 0 };
 
-        this.seqA = { x: 640, y: 394, width: 22, height: 36, activated: false };
-        this.seqB = { x: 720, y: 394, width: 22, height: 36, activated: false };
+        this.seqA = { x: 640, y: 394, width: 22, height: 36, activated: false, progress: 0 };
+        this.seqB = { x: 720, y: 394, width: 22, height: 36, activated: false, progress: 0 };
         this.exitDoor = { x: 840, y: 340, width: 34, height: 90, openProgress: 0 };
 
         this.completed = false;
@@ -90,6 +91,7 @@ export class Level1Puzzles {
     }
 
     update(dt, knight, worldWidth) {
+        this.time += dt;
         // Pushable crate interaction
         const kBox = knight.getBounds();
         if (Collision.intersects(kBox, this.crate)) {
@@ -101,6 +103,10 @@ export class Level1Puzzles {
         // Pressure plate detection
         this.plate.activated =
             Collision.intersects(this.crate, this.plate) || Collision.intersects(kBox, this.plate);
+        this.plate.progress = this._stepDoor(this.plate.progress, this.plate.activated, dt * 3);
+        for (const sw of [this.switch1, this.seqA, this.seqB]) {
+            sw.progress = this._stepDoor(sw.progress, sw.activated, dt * 3);
+        }
 
         // Animate doors smoothly
         this.gate1.openProgress = this._stepDoor(this.gate1.openProgress, this.switch1.activated, dt);
@@ -129,8 +135,15 @@ export class Level1Puzzles {
         this._renderSwitch(ctx, this.seqB, "B");
 
         // Pressure plate
-        ctx.fillStyle = this.plate.activated ? "#4ade80" : PALETTE.ACCENT_GOLD;
-        ctx.fillRect(this.plate.x, this.plate.y, this.plate.width, this.plate.height);
+        const plateY = this.plate.y + this.plate.progress * 2;
+        ctx.save();
+        if (this.plate.progress > 0) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 5 + Math.sin(this.time * 7) * 2;
+        }
+        ctx.fillStyle = this.plate.progress > 0.05 ? "#4ade80" : PALETTE.ACCENT_GOLD;
+        ctx.fillRect(this.plate.x, plateY, this.plate.width, this.plate.height);
+        ctx.restore();
 
         // Movable crate
         DrawUtils.drawRect(ctx, this.crate.x, this.crate.y, this.crate.width, this.crate.height, "#4a3b2c", PALETTE.ACCENT_GOLD, 1.5);
@@ -157,20 +170,34 @@ export class Level1Puzzles {
     }
 
     _renderSwitch(ctx, sw, label) {
+        const progress = sw.progress ?? Number(sw.activated);
+        ctx.save();
+        if (progress > 0.05) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 4 + Math.sin(this.time * 6) * 2;
+        }
         ctx.fillStyle = "#2b2f44";
         ctx.fillRect(sw.x, sw.y + 16, sw.width, 20);
-        ctx.fillStyle = sw.activated ? "#4ade80" : PALETTE.ACCENT_CRIMSON;
-        const leverX = sw.activated ? sw.x + 12 : sw.x + 4;
-        ctx.fillRect(leverX, sw.y, 6, 18);
+        ctx.fillStyle = progress > 0.5 ? "#4ade80" : PALETTE.ACCENT_CRIMSON;
+        const leverX = sw.x + 4 + progress * 8;
+        const leverY = sw.y + (1 - progress) * 3;
+        ctx.fillRect(leverX, leverY, 6, 18);
         DrawUtils.drawText(ctx, label, sw.x + sw.width / 2, sw.y + 30, {
             color: PALETTE.TEXT_PRIMARY,
             font: "bold 11px system-ui, sans-serif",
             align: "center",
         });
+        ctx.restore();
     }
 
     _renderDoor(ctx, door, color) {
-        const offset = door.openProgress * (door.height - 10);
+        const eased = door.openProgress * door.openProgress * (3 - 2 * door.openProgress);
+        const offset = eased * (door.height - 10);
+        ctx.save();
+        if (door.openProgress >= 0.85) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 8;
+        }
         DrawUtils.drawRect(
             ctx,
             door.x,
@@ -181,5 +208,6 @@ export class Level1Puzzles {
             PALETTE.ACCENT_GOLD,
             1.5
         );
+        ctx.restore();
     }
 }

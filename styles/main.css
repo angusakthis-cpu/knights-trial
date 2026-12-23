@@ -432,6 +432,42 @@ body {
     z-index: 1;
 }
 
+.audio-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    color: var(--text-muted);
+    font-family: var(--font-display);
+    font-size: 0.72rem;
+}
+
+.audio-toggle {
+    padding: 6px 10px;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+}
+
+.audio-volume {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.audio-volume input {
+    width: clamp(72px, 10vw, 112px);
+    accent-color: var(--gold-bright);
+    cursor: pointer;
+}
+
+.audio-status {
+    flex-basis: 100%;
+    text-align: center;
+    font-family: var(--font-body);
+    font-size: 0.78rem;
+}
+
 .btn {
     position: relative;
     overflow: hidden;
@@ -519,7 +555,16 @@ body {
 
 .state-modal {
     max-width: 540px;
+}
+
+.modal-backdrop:not(.hidden) .state-modal {
     animation: modal-arrive 0.2s ease-out both;
+}
+
+.state-modal .audio-controls {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(184, 146, 58, 0.35);
 }
 
 .state-actions {
@@ -590,6 +635,53 @@ body {
 }
 
 @media (max-width: 640px) {
+    .landing-screen {
+        justify-content: space-around;
+        gap: 3px;
+        padding: 6px 8px;
+    }
+
+    .game-code {
+        font-size: 0.48rem;
+        letter-spacing: 0.16em;
+    }
+
+    .game-title {
+        font-size: clamp(1.05rem, 5vw, 1.4rem);
+        letter-spacing: 0.06em;
+    }
+
+    .title-divider {
+        margin-top: 2px;
+    }
+
+    .section-label {
+        margin-bottom: 4px;
+        font-size: 0.58rem;
+    }
+
+    .level-cards {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+    }
+
+    .level-card {
+        padding: 4px;
+        text-align: center;
+    }
+
+    .level-card-header {
+        display: block;
+        font-size: 0.45rem;
+        margin-bottom: 2px;
+    }
+
+    .level-card-title {
+        margin: 0;
+        font-size: 0.52rem;
+        overflow-wrap: anywhere;
+    }
+
     .game-hud {
         inset: 5px;
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -657,10 +749,6 @@ body {
         font-size: clamp(0.42rem, 1.2vw, 0.52rem);
     }
 
-    .level-cards {
-        grid-template-columns: 1fr;
-    }
-
     .level-card-desc {
         display: none;
     }
@@ -668,6 +756,32 @@ body {
     .menu-actions {
         width: 100%;
         justify-content: center;
+        gap: 6px;
+    }
+
+    .menu-actions .btn {
+        padding: 6px 8px;
+        font-size: 0.56rem;
+        letter-spacing: 0.04em;
+    }
+
+    .audio-controls {
+        width: 100%;
+        gap: 4px 8px;
+        font-size: 0.55rem;
+    }
+
+    .audio-toggle {
+        padding: 4px 7px;
+        font-size: 0.5rem;
+    }
+
+    .audio-volume input {
+        width: 72px;
+    }
+
+    .landing-screen .audio-status {
+        display: none;
     }
 
     .modal-card {

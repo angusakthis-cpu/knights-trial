@@ -263,10 +263,23 @@ export class Level2Castle {
 
             ctx.fillStyle = "#3a3454";
             ctx.fillRect(tx - 3, 234, 6, 18);
+            ctx.save();
+            ctx.translate(tx, 229);
+            ctx.scale(0.85 + flicker * 0.2, flicker);
+            ctx.fillStyle = PALETTE.ACCENT_CRIMSON;
+            ctx.beginPath();
+            ctx.moveTo(0, 7);
+            ctx.quadraticCurveTo(-9, 0, -1, -15);
+            ctx.quadraticCurveTo(0, -9, 5, -16);
+            ctx.quadraticCurveTo(12, -2, 0, 7);
+            ctx.fill();
             ctx.fillStyle = PALETTE.ACCENT_GOLD;
             ctx.beginPath();
-            ctx.arc(tx, 229, 5 * flicker, 0, Math.PI * 2);
+            ctx.moveTo(0, 6);
+            ctx.quadraticCurveTo(-5, 0, 0, -8);
+            ctx.quadraticCurveTo(7, 0, 0, 6);
             ctx.fill();
+            ctx.restore();
         }
     }
 

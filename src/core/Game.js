@@ -38,11 +38,14 @@ export class Game {
         this.onHudUpdate = null;
         this.rewardedScoreEvents = new Set();
         this.completedPuzzleObjectives = new Set();
+        this.visualEffects = [];
         this.camera = new Camera(GAME_CONFIG.WIDTH, GAME_CONFIG.HEIGHT);
         this.environment = new Environment();
         this.level2Castle = new Level2Castle();
         this.level2Trials = new Level2Trials();
         this.knight = new Knight(GAME_CONFIG.WIDTH / 2, 430);
+        this.onAudioEvent = null;
+        this.knight.onCombatEvent = (type) => this._handleKnightCombatEvent(type);
         this.debugCollisions = false;
 
         this.solids = [
@@ -133,6 +136,7 @@ export class Game {
         this.knight.swingParticles = [];
         this.knight.setState("IDLE");
         this.elapsed = 0;
+        this.visualEffects = [];
         for (const solid of this.solids) {
             if (solid.type === "moving") solid.x = solid.baseX;
         }
@@ -155,6 +159,8 @@ export class Game {
         if (this.state !== GAME_STATES.PLAYING || !this.getHudSnapshot().objectivesComplete) return false;
         const result = this.progression.completeLevel(this.selectedLevel.id, 300);
         this.lastCompletionResult = result;
+        this.knight.triggerVictory();
+        this._spawnRing(this.knight.x, this.knight.y - 36, PALETTE.ACCENT_GOLD, 38);
         const nextState = this.selectedLevel.id === 1 ? GAME_STATES.LEVEL_COMPLETE : GAME_STATES.VICTORY;
         return this._setState(nextState);
     }
@@ -208,8 +214,141 @@ export class Game {
     }
 
     _completePuzzleObjective(eventId) {
+        if (this.completedPuzzleObjectives.has(eventId)) return false;
         this.completedPuzzleObjectives.add(eventId);
         this._awardScore(eventId, 50);
+        const target = this._getPuzzleTarget(eventId);
+        if (target) {
+            const x = target.x + target.width / 2;
+            const y = target.y + target.height / 2;
+            this._spawnRing(x, y, "#4ade80", 28);
+            this._spawnBurst(x, y, "#a7f3d0", 7, 42, 0.28);
+        }
+        this._emitAudioEvent("puzzle");
+        return true;
+    }
+
+    _getPuzzleTarget(eventId) {
+        const targets = {
+            "level-1-puzzle-switch": this.level1Puzzles.switch1,
+            "level-1-puzzle-plate": this.level1Puzzles.plate,
+            "level-1-puzzle-runes": this.level1Puzzles.seqB,
+            "level-2-puzzle-switch-a": this.level2Trials.switchA,
+            "level-2-puzzle-plate-a": this.level2Trials.plateA,
+            "level-2-puzzle-switch-b": this.level2Trials.switchB,
+            "level-2-puzzle-plate-b": this.level2Trials.plateB,
+        };
+        return targets[eventId] || null;
+    }
+
+    _handleKnightCombatEvent(type) {
+        this._emitAudioEvent(type);
+        if (type === "attack") {
+            this._spawnBurst(
+                this.knight.x + this.knight.facing * 28,
+                this.knight.y - 44,
+                "#b9f4ff",
+                4,
+                38,
+                0.16
+            );
+        } else if (type === "damage") {
+            this._spawnBurst(this.knight.x, this.knight.y - 38, PALETTE.ACCENT_CRIMSON, 9, 72, 0.3);
+        } else if (type === "shield" || type === "block") {
+            const x = this.knight.x + this.knight.facing * 22;
+            this._spawnRing(x, this.knight.y - 40, type === "block" ? "#7cf2ff" : PALETTE.ACCENT_GOLD, 22);
+            if (type === "block") this._spawnBurst(x, this.knight.y - 40, "#b9f4ff", 6, 54, 0.22);
+        } else if (type === "land") {
+            this._spawnBurst(this.knight.x, this.knight.y - 2, "#aeb5c8", 5, 28, 0.24);
+        }
+    }
+
+    _emitAudioEvent(type) {
+        if (typeof this.onAudioEvent === "function") this.onAudioEvent(type);
+    }
+
+    _spawnBurst(x, y, color, count, speed, life) {
+        const capacity = 96;
+        for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count;
+            const velocity = speed * (0.55 + ((i % 3) * 0.2));
+            this.visualEffects.push({
+                x,
+                y,
+                vx: Math.cos(angle) * velocity,
+                vy: Math.sin(angle) * velocity,
+                gravity: 80,
+                size: i % 3 === 0 ? 3 : 2,
+                color,
+                life,
+                maxLife: life,
+                shape: "spark",
+            });
+        }
+        if (this.visualEffects.length > capacity) {
+            this.visualEffects.splice(0, this.visualEffects.length - capacity);
+        }
+    }
+
+    _spawnRing(x, y, color, radius) {
+        this.visualEffects.push({
+            x,
+            y,
+            radius: 3,
+            maxRadius: radius,
+            color,
+            life: 0.32,
+            maxLife: 0.32,
+            shape: "ring",
+        });
+        if (this.visualEffects.length > 96) this.visualEffects.shift();
+    }
+
+    _updateVisualEffects(dt) {
+        for (let i = this.visualEffects.length - 1; i >= 0; i--) {
+            const effect = this.visualEffects[i];
+            effect.life -= dt;
+            if (effect.life <= 0) {
+                this.visualEffects.splice(i, 1);
+                continue;
+            }
+            if (effect.shape === "ring") {
+                const progress = 1 - effect.life / effect.maxLife;
+                effect.radius = 3 + (effect.maxRadius - 3) * progress;
+            } else {
+                effect.x += effect.vx * dt;
+                effect.y += effect.vy * dt;
+                effect.vy += effect.gravity * dt;
+            }
+        }
+    }
+
+    _renderVisualEffects(ctx) {
+        ctx.save();
+        for (const effect of this.visualEffects) {
+            const alpha = Math.max(0, effect.life / effect.maxLife);
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = effect.color;
+            ctx.fillStyle = effect.color;
+            if (effect.shape === "ring") {
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(effect.x, effect.y, effect.radius, 0, Math.PI * 2);
+                ctx.stroke();
+            } else {
+                ctx.lineWidth = Math.max(1, effect.size * alpha);
+                ctx.beginPath();
+                ctx.moveTo(effect.x, effect.y);
+                ctx.lineTo(effect.x - effect.vx * 0.035, effect.y - effect.vy * 0.035);
+                ctx.stroke();
+            }
+        }
+        ctx.restore();
+    }
+
+    _notifyDoorUnlocked(door) {
+        this._emitAudioEvent("door");
+        this._spawnRing(door.x + door.width / 2, door.y + door.height / 2, PALETTE.ACCENT_GOLD, 34);
     }
 
     getHudSnapshot() {
@@ -304,6 +443,10 @@ export class Game {
 
         this.state = nextState;
         this.keys.clear();
+        if (nextState === GAME_STATES.GAME_OVER) this._emitAudioEvent("game-over");
+        if (nextState === GAME_STATES.VICTORY || nextState === GAME_STATES.LEVEL_COMPLETE) {
+            this._emitAudioEvent("victory");
+        }
         if (this.selectedLevel.id === 2) {
             if (nextState === GAME_STATES.PAUSED) {
                 this.level2Timer.pause();
@@ -447,11 +590,14 @@ export class Game {
      * @param {number} dt - Delta time in seconds.
      */
     update(dt) {
-        if (this.state === GAME_STATES.PAUSED || [
+        if (this.state === GAME_STATES.PAUSED) return;
+        if ([
             GAME_STATES.GAME_OVER,
             GAME_STATES.VICTORY,
             GAME_STATES.LEVEL_COMPLETE,
         ].includes(this.state)) {
+            this.knight.updateAnimation(dt);
+            this._updateVisualEffects(dt);
             return;
         }
 
@@ -486,9 +632,22 @@ export class Game {
                 activeSolids = [...activeSolids, ...this.level2Trials.getSolids()];
             }
             if (this.selectedLevel.id === 1) {
+                const doorsBefore = [
+                    this.level1Puzzles.gate1.openProgress >= 0.85,
+                    this.level1Puzzles.door2.openProgress >= 0.85,
+                    this.level1Puzzles.exitDoor.openProgress >= 0.85,
+                ];
                 this.level1Puzzles.update(dt, this.knight, GAME_CONFIG.WIDTH);
                 activeSolids = [...this.solids, ...this.level1Puzzles.getActiveSolids()];
                 this._awardCompletedPuzzleObjectives();
+                const doors = [
+                    this.level1Puzzles.gate1,
+                    this.level1Puzzles.door2,
+                    this.level1Puzzles.exitDoor,
+                ];
+                doors.forEach((door, index) => {
+                    if (!doorsBefore[index] && door.openProgress >= 0.85) this._notifyDoorUnlocked(door);
+                });
             }
             if (this.selectedLevel.id === 2) {
                 const platform = this.level2Castle.movingPlatform;
@@ -511,11 +670,16 @@ export class Game {
 
                 if (enemy.isAlive && attackBox && !this.knight.hasHitThisSwing && Collision.intersects(attackBox, enemy.getBounds())) {
                     this.knight.hasHitThisSwing = true;
-                    if (enemy.takeDamage(20) && enemy.state === "DEFEATED") {
-                        this._awardScore(
-                            enemy.scoreRewardId,
-                            typeof enemy.type.scoreValue === "number" ? enemy.type.scoreValue : 100
-                        );
+                    if (enemy.takeDamage(20)) {
+                        this._emitAudioEvent("enemy-hit");
+                        this._spawnBurst(enemy.x, enemy.y - 34, "#ffd27a", 7, 62, 0.26);
+                        if (enemy.state === "DEFEATED") {
+                            this._spawnRing(enemy.x, enemy.y - 30, PALETTE.ACCENT_GOLD, 30);
+                            this._awardScore(
+                                enemy.scoreRewardId,
+                                typeof enemy.type.scoreValue === "number" ? enemy.type.scoreValue : 100
+                            );
+                        }
                     }
                 }
 
@@ -528,18 +692,24 @@ export class Game {
                 if (this.enemies.length === 0) {
                     this.level2Trials.markWaveCleared();
                 }
+                const gateAWasOpen = this.level2Trials.gateA.openProgress >= 0.92;
+                const gateBWasOpen = this.level2Trials.gateB.openProgress >= 0.92;
                 this.level2Trials.update(dt, this.knight);
+                if (!gateAWasOpen && this.level2Trials.gateA.openProgress >= 0.92) {
+                    this._notifyDoorUnlocked(this.level2Trials.gateA);
+                }
+                if (!gateBWasOpen && this.level2Trials.gateB.openProgress >= 0.92) {
+                    this._notifyDoorUnlocked(this.level2Trials.gateB);
+                }
                 this._awardCompletedPuzzleObjectives();
             }
 
-            if (this.enemies.length === 0 && this.selectedLevel.id !== 2) {
-                this.knight.triggerVictory();
-            }
             if (this.knight.hp <= 0) {
                 this.gameOverReason = "defeated";
                 this._setState(GAME_STATES.GAME_OVER);
             }
         }
+        this._updateVisualEffects(dt);
         this._notifyHudUpdate();
     }
 
@@ -570,6 +740,7 @@ export class Game {
                 enemy.render(ctx);
             }
             this.knight.render(ctx);
+            this._renderVisualEffects(ctx);
 
             if (this.debugCollisions) {
                 Collision.drawDebugBox(ctx, this.knight.getBounds(), "#4ade80");

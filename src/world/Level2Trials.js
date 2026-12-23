@@ -12,10 +12,11 @@ export class Level2Trials {
     }
 
     reset() {
-        this.switchA = { x: 145, y: 394, width: 22, height: 36, activated: false };
-        this.plateA = { x: 455, y: 422, width: 58, height: 8, activated: false };
-        this.switchB = { x: 600, y: 394, width: 22, height: 36, activated: false };
-        this.plateB = { x: 770, y: 422, width: 58, height: 8, activated: false };
+        this.time = 0;
+        this.switchA = { x: 145, y: 394, width: 22, height: 36, activated: false, progress: 0 };
+        this.plateA = { x: 455, y: 422, width: 58, height: 8, activated: false, progress: 0 };
+        this.switchB = { x: 600, y: 394, width: 22, height: 36, activated: false, progress: 0 };
+        this.plateB = { x: 770, y: 422, width: 58, height: 8, activated: false, progress: 0 };
         this.gateA = { x: 370, y: 300, width: 24, height: 130, openProgress: 0 };
         this.gateB = { x: 845, y: 300, width: 24, height: 130, openProgress: 0 };
         this.exit = { x: 900, y: 390, width: 34, height: 40 };
@@ -63,6 +64,7 @@ export class Level2Trials {
     }
 
     update(dt, knight) {
+        this.time += dt;
         const bounds = knight.getBounds();
 
         if (
@@ -84,6 +86,13 @@ export class Level2Trials {
         ) {
             this.plateB.activated = true;
             this.message = "Plate B engaged! The final castle door is opening.";
+        }
+
+        for (const sw of [this.switchA, this.switchB]) {
+            sw.progress = this._stepDoor(sw.progress, sw.activated, dt * 3);
+        }
+        for (const plate of [this.plateA, this.plateB]) {
+            plate.progress = this._stepDoor(plate.progress, plate.activated, dt * 3);
         }
 
         const gateAOpen = this.switchA.activated && this.waveOneCleared;
@@ -210,32 +219,52 @@ export class Level2Trials {
     }
 
     _renderSwitch(ctx, sw, label) {
+        const progress = sw.progress ?? Number(sw.activated);
+        ctx.save();
+        if (progress > 0.05) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 4 + Math.sin(this.time * 6) * 2;
+        }
         ctx.fillStyle = "#2b2f44";
         ctx.fillRect(sw.x, sw.y + 16, sw.width, 20);
-        ctx.fillStyle = sw.activated ? "#4ade80" : PALETTE.ACCENT_CRIMSON;
-        ctx.fillRect(sw.x + (sw.activated ? 12 : 4), sw.y, 6, 18);
+        ctx.fillStyle = progress > 0.5 ? "#4ade80" : PALETTE.ACCENT_CRIMSON;
+        ctx.fillRect(sw.x + 4 + progress * 8, sw.y + (1 - progress) * 3, 6, 18);
         DrawUtils.drawText(ctx, label, sw.x + sw.width / 2, sw.y + 31, {
             color: PALETTE.TEXT_PRIMARY,
             font: "bold 11px system-ui, sans-serif",
             align: "center",
         });
+        ctx.restore();
     }
 
     _renderPlate(ctx, plate, label) {
-        ctx.fillStyle = plate.activated ? "rgba(74, 222, 128, 0.35)" : "rgba(230, 184, 76, 0.2)";
-        ctx.fillRect(plate.x - 4, plate.y - 5, plate.width + 8, plate.height + 10);
-        ctx.fillStyle = plate.activated ? "#4ade80" : PALETTE.ACCENT_GOLD;
-        ctx.fillRect(plate.x, plate.y, plate.width, plate.height);
+        const progress = plate.progress ?? Number(plate.activated);
+        ctx.save();
+        if (progress > 0.05) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 5 + Math.sin(this.time * 7) * 2;
+        }
+        ctx.fillStyle = progress > 0.05 ? "rgba(74, 222, 128, 0.35)" : "rgba(230, 184, 76, 0.2)";
+        ctx.fillRect(plate.x - 4, plate.y - 5 + progress * 2, plate.width + 8, plate.height + 10);
+        ctx.fillStyle = progress > 0.05 ? "#4ade80" : PALETTE.ACCENT_GOLD;
+        ctx.fillRect(plate.x, plate.y + progress * 2, plate.width, plate.height);
         DrawUtils.drawText(ctx, label, plate.x + plate.width / 2, plate.y - 8, {
-            color: plate.activated ? "#4ade80" : PALETTE.TEXT_PRIMARY,
+            color: progress > 0.5 ? "#4ade80" : PALETTE.TEXT_PRIMARY,
             font: "bold 10px system-ui, sans-serif",
             align: "center",
         });
+        ctx.restore();
     }
 
     _renderDoor(ctx, door, label) {
         const isOpen = door.openProgress >= 0.92;
-        const offset = door.openProgress * (door.height - 8);
+        const eased = door.openProgress * door.openProgress * (3 - 2 * door.openProgress);
+        const offset = eased * (door.height - 8);
+        ctx.save();
+        if (isOpen) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 8;
+        }
         DrawUtils.drawRect(
             ctx,
             door.x,
@@ -246,6 +275,7 @@ export class Level2Trials {
             isOpen ? "#4ade80" : PALETTE.ACCENT_CRIMSON,
             2
         );
+        ctx.restore();
         DrawUtils.drawText(ctx, isOpen ? "OPEN" : `LOCK ${label}`, door.x + door.width / 2, door.y - 8, {
             color: isOpen ? "#4ade80" : PALETTE.ACCENT_CRIMSON,
             font: "bold 10px system-ui, sans-serif",
@@ -255,6 +285,11 @@ export class Level2Trials {
 
     _renderExit(ctx) {
         const ready = this._allObjectivesComplete() && this.gateB.openProgress >= 0.92;
+        ctx.save();
+        if (ready) {
+            ctx.shadowColor = "#4ade80";
+            ctx.shadowBlur = 8 + Math.sin(this.time * 5) * 3;
+        }
         DrawUtils.drawRect(
             ctx,
             this.exit.x,
@@ -265,6 +300,7 @@ export class Level2Trials {
             ready ? "#4ade80" : PALETTE.ACCENT_CRIMSON,
             2
         );
+        ctx.restore();
         DrawUtils.drawText(ctx, "EXIT", this.exit.x + this.exit.width / 2, this.exit.y + 24, {
             color: ready ? "#4ade80" : PALETTE.TEXT_PRIMARY,
             font: "bold 10px system-ui, sans-serif",
