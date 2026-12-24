@@ -159,10 +159,18 @@ export class Level1Puzzles {
 
         // Nearby [E] prompt
         const kBox = knight.getBounds();
-        const interactables = [this.switch1, this.seqA, this.seqB, this.exitDoor];
+        const interactables = [];
+        if (!this.switch1.activated) interactables.push(this.switch1);
+        if (!this.seqA.activated) interactables.push(this.seqA);
+        if (!this.seqB.activated) interactables.push(this.seqB);
+        if (this.seqA.activated && this.seqB.activated) interactables.push(this.exitDoor);
         for (const obj of interactables) {
             if (this._isNear(kBox, obj)) {
-                DrawUtils.drawText(ctx, "[E]", obj.x + obj.width / 2, obj.y - 14, {
+                const promptX = obj.x + obj.width / 2;
+                const promptY = obj.y - 14 + Math.sin(this.time * 5) * 2;
+                ctx.fillStyle = "rgba(9, 10, 15, 0.82)";
+                ctx.fillRect(promptX - 14, promptY - 14, 28, 18);
+                DrawUtils.drawText(ctx, "[E]", promptX, promptY, {
                     color: PALETTE.ACCENT_GOLD,
                     font: "bold 13px system-ui, sans-serif",
                     align: "center",

@@ -280,7 +280,7 @@ export class Knight {
      */
     render(ctx) {
         ctx.save();
-        ctx.translate(Math.round(this.x), Math.round(this.y));
+        ctx.translate(this.x, this.y);
         ctx.scale(this.facing, 1);
 
         const pose = this._computePose();
@@ -315,7 +315,7 @@ export class Knight {
         for (const p of this.swingParticles) {
             const alpha = Math.max(0, p.life / p.maxLife).toFixed(2);
             ctx.fillStyle = `rgba(124, 242, 255, ${alpha})`;
-            ctx.fillRect(Math.round(p.x), Math.round(p.y), 3, 3);
+            ctx.fillRect(p.x, p.y, 3, 3);
         }
     }
 

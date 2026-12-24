@@ -206,8 +206,13 @@ export class Level2Trials {
 
         const bounds = knight.getBounds();
         for (const target of [this.switchA, this.switchB, this.exit]) {
+            if (target !== this.exit && target.activated) continue;
             if (this._isNear(bounds, target)) {
-                DrawUtils.drawText(ctx, "[E]", target.x + target.width / 2, target.y - 14, {
+                const promptX = target.x + target.width / 2;
+                const promptY = target.y - 14 + Math.sin(this.time * 5) * 2;
+                ctx.fillStyle = "rgba(9, 10, 15, 0.82)";
+                ctx.fillRect(promptX - 14, promptY - 14, 28, 18);
+                DrawUtils.drawText(ctx, "[E]", promptX, promptY, {
                     color: PALETTE.ACCENT_GOLD,
                     font: "bold 13px system-ui, sans-serif",
                     align: "center",

@@ -27,6 +27,7 @@ export class Level2Castle {
             vx: ((i % 5) - 2) * 3,
             size: 1 + (i % 2),
             phase: i * 0.6,
+            isEmber: i % 8 === 0,
         }));
     }
 
@@ -301,7 +302,9 @@ export class Level2Castle {
     _renderParticles(ctx) {
         for (const p of this.particles) {
             const alpha = (0.25 + 0.25 * Math.sin(this.time * 2 + p.phase)).toFixed(2);
-            ctx.fillStyle = `rgba(180, 195, 245, ${alpha})`;
+            ctx.fillStyle = p.isEmber
+                ? `rgba(230, 184, 76, ${alpha})`
+                : `rgba(180, 195, 245, ${alpha})`;
             ctx.fillRect(p.x, p.y, p.size, p.size);
         }
     }

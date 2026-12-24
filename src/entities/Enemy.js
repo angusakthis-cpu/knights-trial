@@ -311,7 +311,7 @@ export class Enemy {
 
     render(ctx) {
         ctx.save();
-        ctx.translate(Math.round(this.x), Math.round(this.y));
+        ctx.translate(this.x, this.y);
 
         if (this.state === ENEMY_STATES.DEFEATED) {
             const fade = Math.max(0, 1 - this.stateTimer / this.defeatDuration);

@@ -684,6 +684,7 @@ export class Game {
                     if (enemy.takeDamage(20)) {
                         this._emitAudioEvent("enemy-hit");
                         this._spawnBurst(enemy.x, enemy.y - 34, "#ffd27a", 7, 62, 0.26);
+                        this._spawnRing(enemy.x, enemy.y - 34, "#ffd27a", 18);
                         if (enemy.state === "DEFEATED") {
                             this._spawnRing(enemy.x, enemy.y - 30, PALETTE.ACCENT_GOLD, 30);
                             this._awardScore(
